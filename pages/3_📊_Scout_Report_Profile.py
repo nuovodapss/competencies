@@ -222,14 +222,26 @@ for col in comp_cols:
     })
 
 tbl = pd.DataFrame(rows).sort_values("Percentile (globale)", ascending=False).reset_index(drop=True)
-st.dataframe(
+
+# --- heatmap percentile rosso → verde + bordo nero ---
+import matplotlib.colors as mcolors
+cmap = mcolors.LinearSegmentedColormap.from_list("", ["red", "yellow", "green"])
+
+def color_percentile(val):
+    color = mcolors.rgb2hex(cmap(val/100))
+    return f"background-color:{color}; border:1px solid black;"
+
+styled_tbl = (
     tbl.assign(**{
         "Score (0–100)": tbl["Score (0–100)"].round(1),
         "Percentile (globale)": tbl["Percentile (globale)"].round(1)
-    }),
-    hide_index=True,
-    use_container_width=True
+    })
+    .style
+    .applymap(color_percentile, subset=["Percentile (globale)"])
 )
+
+st.dataframe(styled_tbl, hide_index=True, use_container_width=True)
+
 
 # ----- (5) Best per Profile -----
 st.markdown("### Best per Profile")
