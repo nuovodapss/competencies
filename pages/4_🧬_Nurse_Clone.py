@@ -209,12 +209,36 @@ with c1:
     r_compare = [float(row_compare_dims[d]) for d in DIMENSIONS_ORDER]
 
     radar_fig = go.Figure()
-    radar_fig.add_trace(go.Scatterpolar(r=r_target + [r_target[0]], theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
-                                        name="Target", line=dict(color="black", width=2), fill='toself', fillcolor="rgba(28,130,62,0.25)"))
-    radar_fig.add_trace(go.Scatte rpolar(r=r_compare + [r_compare[0]], theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
-                                        name="Comparato", line=dict(color="black", width=2), fill='toself', fillcolor="rgba(52,141,69,0.25)"))
-    radar_fig.update_layout(showlegend=True, polar=dict(radialaxis=dict(range=[0, 100])), height=430, margin=dict(l=10,r=10,t=10,b=10))
+
+    # target trace
+    radar_fig.add_trace(go.Scatterpolar(
+        r=r_target + [r_target[0]],
+        theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
+        name="Target",
+        line=dict(color="black", width=2),
+        fill='toself',
+        fillcolor="rgba(28,130,62,0.25)"
+    ))
+
+    # comparato trace  <-- questo è quello che hai corretto
+    radar_fig.add_trace(go.Scatterpolar(
+        r=r_compare + [r_compare[0]],
+        theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
+        name="Comparato",
+        line=dict(color="black", width=2),
+        fill='toself',
+        fillcolor="rgba(52,141,69,0.25)"
+    ))
+
+    radar_fig.update_layout(
+        showlegend=True,
+        polar=dict(radialaxis=dict(range=[0, 100])),
+        height=430,
+        margin=dict(l=10, r=10, t=10, b=10)
+    )
+
     st.plotly_chart(radar_fig, use_container_width=True)
+
 
 # ---- Barre confronto competenze selezionate ----
 with c2:
