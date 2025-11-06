@@ -116,13 +116,18 @@ global_long = df_dims.melt(
 # boxplot GLOBAL (verde, bordo nero)
 box_global = (
     alt.Chart(global_long)
-    .mark_boxplot(color="#348d45")  # verde
+    .mark_boxplot(
+        color="#348d45",     # verde lombardia
+        stroke="black",      # bordo nero
+        strokeWidth=1
+    )
     .encode(
         x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
         y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
     )
     .properties(height=360, title="GLOBAL")
 )
+
 
 # se filtro struttura: boxplot REPARTO
 if use_filter:
@@ -132,15 +137,19 @@ if use_filter:
         var_name="Dimensione",
         value_name="Score"
     )
-    box_local = (
-        alt.Chart(local_long)
-        .mark_boxplot(color="#348d45")
-        .encode(
-            x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
-        )
-        .properties(height=360, title=f"{struttura_sel}")
+box_local = (
+    alt.Chart(local_long)
+    .mark_boxplot(
+        color="#348d45",
+        stroke="black",
+        strokeWidth=1
     )
+    .encode(
+        x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+    )
+    .properties(height=360, title=f"{struttura_sel}")
+)
     c1, c2 = st.columns(2)
     with c1: st.altair_chart(box_global, use_container_width=True)
     with c2: st.altair_chart(box_local, use_container_width=True)
