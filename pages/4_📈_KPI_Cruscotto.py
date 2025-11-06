@@ -113,13 +113,15 @@ global_long = df_dims.melt(
     value_name="Score"
 )
 
-# boxplot GLOBAL
+# boxplot GLOBAL (verde lombardia + bordo nero)
 box_global = (
     alt.Chart(global_long)
-    .mark_boxplot(color="#348d45", stroke="black", strokeWidth=1)
+    .mark_boxplot(color="#348d45")
     .encode(
         x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+        stroke=alt.value("black"),
+        strokeWidth=alt.value(1)
     )
     .properties(height=360, title="GLOBAL")
 )
@@ -136,10 +138,12 @@ if use_filter:
 
     box_local = (
         alt.Chart(local_long)
-        .mark_boxplot(color="#348d45", stroke="black", strokeWidth=1)
+        .mark_boxplot(color="#348d45")
         .encode(
             x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            stroke=alt.value("black"),
+            strokeWidth=alt.value(1)
         )
         .properties(height=360, title=struttura_sel)
     )
@@ -152,6 +156,7 @@ if use_filter:
 
 else:
     st.altair_chart(box_global, use_container_width=True)
+
 
 
 
