@@ -172,6 +172,34 @@ k_opt      = clust_out["k_opt"]
 labels_all = clust_out["labels"]              # 1..K su df_dims
 st.caption(f"K ottimale (BIC): **{k_opt}**")
 
+# --- Pie cluster composition GLOBAL + (if) REPARTO ---
+
+import plotly.express as px
+
+# pie GLOBAL
+pie_g = px.pie(
+    mix_g,
+    names="Cluster",
+    values="Perc",
+    title="GLOBAL composition",
+)
+pie_g.update_traces(textposition='inside', textinfo='percent+label',
+                    marker=dict(line=dict(color='black', width=1)))
+st.plotly_chart(pie_g, use_container_width=True)
+
+# pie REPARTO (solo se filtro attivo)
+if use_filter:
+    pie_v = px.pie(
+        mix_v,
+        names="Cluster",
+        values="Perc",
+        title=f"{struttura_sel} composition",
+    )
+    pie_v.update_traces(textposition='inside', textinfo='percent+label',
+                        marker=dict(line=dict(color='black', width=1)))
+    st.plotly_chart(pie_v, use_container_width=True)
+
+
 # composizione globale
 mix_g = (pd.Series(labels_all).value_counts(normalize=True)*100).sort_index()
 mix_g.index = [f"Cluster {i}" for i in range(1, len(mix_g)+1)]
