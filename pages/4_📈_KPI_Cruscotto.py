@@ -100,61 +100,48 @@ with c3:
 
 # =========================================================
 # 2) Distribuzione globale + (se filtrato) distribuzione reparto
-#    - Boxplot VERDI con bordo nero
-#    - A sinistra GLOBAL, a destra (se attivo) REPARTO
 # =========================================================
-st.subheader("2) Distribuzione (boxplot)")
+st.subheader("2) Distribuzione (boxplot) — verde lombardia, bordo nero")
 
 # dati long GLOBAL
 global_long = df_dims.melt(
     id_vars=["ID","Nome","Cognome","Struttura"],
-    value_vars=[d for d in DIMENSIONS_ORDER if d in df_dims.columns],
+    value_vars=DIMENSIONS_ORDER,
     var_name="Dimensione",
     value_name="Score"
 )
 
-# boxplot GLOBAL (verde, bordo nero)
 box_global = (
     alt.Chart(global_long)
-    .mark_boxplot(
-        color="#348d45",     # verde lombardia
-        stroke="black",      # bordo nero
-        strokeWidth=1
-    )
+    .mark_boxplot(color="#348d45", stroke="black", strokeWidth=1)
     .encode(
         x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
     )
     .properties(height=360, title="GLOBAL")
 )
 
-
-# se filtro struttura: boxplot REPARTO
 if use_filter:
     local_long = df_view.melt(
         id_vars=["ID","Nome","Cognome","Struttura"],
-        value_vars=[d for d in DIMENSIONS_ORDER if d in df_view.columns],
+        value_vars=DIMENSIONS_ORDER,
         var_name="Dimensione",
         value_name="Score"
     )
-box_local = (
-    alt.Chart(local_long)
-    .mark_boxplot(
-        color="#348d45",
-        stroke="black",
-        strokeWidth=1
+
+    box_local = (
+        alt.Chart(local_long)
+        .mark_boxplot(color="#348d45", stroke="black", strokeWidth=1)
+        .encode(
+            x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+        )
+        .properties(height=360, title=f"{struttura_sel}")
     )
-    .encode(
-        x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
-    )
-    .properties(height=360, title=f"{struttura_sel}")
-)
+
     c1, c2 = st.columns(2)
     with c1: st.altair_chart(box_global, use_container_width=True)
-    with c2: st.altair_chart(box_local, use_container_width=True)
-else:
-    st.altair_chart(box_global, use_container_width=True)
+    with c2: st.altair_chart(box_local, use_container_width
 
 
 # =========================================================
