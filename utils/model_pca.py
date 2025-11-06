@@ -22,42 +22,39 @@ def varimax(Phi, gamma = 1.0, q = 20, tol = 1e-6):
 
 def run_pca(df_raw: pd.DataFrame):
 
-    # recode competenze e standardizzazione 0-100
+    # recode competenze e standard 0-100 (df_recoded ci serve il 1..5)
     df_recoded, _ = prepare_dataframe(df_raw)
 
-    # competenze => dalla quinta colonna in poi
-# competenze dalla 5ª colonna
-comp_cols = df_recoded.columns[4:]
+    # competenze dalla 5a colonna in poi
+    comp_cols = df_recoded.columns[4:]
 
-# cast a float e IMPUTAZIONE: NaN -> 1 (Novizio)
-df_comp = df_recoded[comp_cols].astype(float).fillna(1.0)
+    # IMPUTAZIONE: NA → 1 (Novizio)
+    df_comp = df_recoded[comp_cols].astype(float).fillna(1.0)
 
-# matrice per PCA
-X = df_comp.values
+    # matrice valori numerici
+    X = df_comp.values
 
-
-    # standard scaler z score
+    # standard scaler Z score
     scaler = StandardScaler()
     Xs = scaler.fit_transform(X)
 
     # PCA full
-    pca = PCA()
-    pca.fit(Xs)
+    pca_full = PCA()
+    pca_full.fit(Xs)
+    eigvals = pca_full.explained_variance_
 
-    eigvals = pca.explained_variance_
-
-    # Kaiser criterion >1
+    # Kaiser criterion
     kaiser_mask = eigvals > 1.0
     n_comp = max(1, np.sum(kaiser_mask))
 
-    # rifit PCA con num components kaiser
+    # rifit PCA con quel numero
     pca = PCA(n_components=n_comp)
     scores = pca.fit_transform(Xs)
 
     # varimax rotation
     rotated_loadings = varimax(pca.components_.T).T
 
-    # dataframe loadings per componente
+    # loadings per componente
     load_df = []
     for i in range(n_comp):
         comp_name = f"Component_{i+1}"
@@ -68,13 +65,13 @@ X = df_comp.values
         load_df.append(tmp)
     loadings_df = pd.concat(load_df, ignore_index=True)
 
-    # var explained table
+    # var explained
     var_expl = pd.DataFrame({
         "Component":[f"Component_{i+1}" for i in range(n_comp)],
         "ExplainedVariance": pca.explained_variance_ratio_
     })
 
-    # component scores per ID → da usare nelle altre pagine
+    # component scores per ID
     scores_df = pd.concat([
         df_recoded.iloc[:, :4].reset_index(drop=True),
         pd.DataFrame(scores, columns=[f"Component_{i+1}" for i in range(n_comp)])
