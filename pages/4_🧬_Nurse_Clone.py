@@ -1,0 +1,245 @@
+# --------------------------------------------------------------
+# 4_🧬_Nurse_Clone.py
+# Nurse Clone — trova i profili più simili a un infermiere target
+#
+# Flow:
+#  - Sidebar: Struttura (pool), Infermiere target
+#             Dimensioni DPS (multi) → competenze figlie dinamiche (multi)
+#  - Similarity = Cosine su SOLO le competenze selezionate
+#    (se nessuna competenza selezionata → usa tutte quelle delle Dimensioni scelte)
+#  - Output: ranking (Nome, Struttura, Similarity 0–100), barre palette Lombardia
+#  - Comparison: scegli manualmente un infermiere dal ranking
+#       • Radar 8 dimensioni (target vs comparato)
+#       • Barre confronto sulle competenze selezionate
+# --------------------------------------------------------------
+
+import os
+import numpy as np
+import pandas as pd
+import streamlit as st
+import altair as alt
+import plotly.graph_objects as go
+from sklearn.metrics.pairwise import cosine_similarity
+
+from utils.data_loader import prepare_dataframe
+from utils.dimension_mapping import DIM_MAP
+
+st.set_page_config(page_title="🧬 Nurse Clone", page_icon="🧬", layout="wide")
+st.title("🧬 Nurse Clone — Trova profili simili")
+
+# -------------------- Costanti UI --------------------
+DIMENSIONS_ORDER = [
+    "Collaborazione e comunicazione",
+    "Etica, Equità e Advocacy",
+    "Evidence Based Practice (EBP)",
+    "Leadership e cultura assistenziale",
+    "Educazione",
+    "Presa in carico e pianificazione dell'assistenza",
+    "Sicurezza e qualità delle cure",
+    "Sviluppo professionale",
+]
+
+# Palette Lombardia (monocromatico verde) + bordo nero
+GREEN_SCALE = alt.Scale(domain=[0, 100], range=["#eaf7ec", "#5ca36a", "#348d45", "#1f552a"])
+BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
+
+# -------------------- Sorgente dati --------------------
+excel_env = os.getenv("EXCEL_PATH", "").strip()
+with st.expander("Sorgente dati"):
+    st.write("- Preferito: variabile d’ambiente `EXCEL_PATH`.")
+    uploaded = st.file_uploader("Oppure carica Excel locale", type=["xlsx"])
+
+if excel_env:
+    try:
+        raw_df = pd.read_excel(excel_env)
+        src_msg = f"EXCEL_PATH: `{excel_env}`"
+    except Exception as e:
+        st.error(f"Errore EXCEL_PATH: {e}")
+        st.stop()
+elif uploaded is not None:
+    try:
+        raw_df = pd.read_excel(uploaded)
+        src_msg = "Upload locale"
+    except Exception as e:
+        st.error(f"Errore file upload: {e}")
+        st.stop()
+else:
+    st.info("Carica un file o imposta EXCEL_PATH per continuare.")
+    st.stop()
+
+st.caption(f"**Sorgente dati**: {src_msg}")
+
+# Pre-processing: df_rec (1..5), df_std (0..100), df_dims (8 dimensioni 0..100)
+df_rec, df_std, df_dims = prepare_dataframe(raw_df)
+
+# -------------------- Helper mapping: dimension → lista competenze --------------------
+# comp_cols = nomi colonne delle competenze (ordine originale excel)
+comp_cols = df_std.columns[4:].tolist()
+
+dim_to_cols = {}
+for idx, dim in DIM_MAP.items():
+    if dim is None:  # One Health scartata
+        continue
+    if 0 <= idx < len(comp_cols):
+        dim_to_cols.setdefault(dim, []).append(comp_cols[idx])
+
+# -------------------- Sidebar: selezioni --------------------
+with st.sidebar:
+    st.markdown("### Selezione pool e target")
+
+    # Pool candidati per struttura (opzionale, MULTI)
+    strutture = sorted(df_std["Struttura"].dropna().astype(str).unique().tolist())
+    strutture_sel = st.multiselect("Strutture pool (opzionale)", strutture)
+
+    # Applica filtro pool
+    pool_df_std = df_std.copy()
+    pool_df_dims = df_dims.copy()
+    if strutture_sel:
+        pool_df_std = pool_df_std[pool_df_std["Struttura"].isin(strutture_sel)]
+        pool_df_dims = pool_df_dims[pool_df_dims["Struttura"].isin(strutture_sel)]
+
+    if pool_df_std.empty:
+        st.warning("Nessun record nel pool selezionato.")
+        st.stop()
+
+    # Selezione infermiere target dal POOL
+    pool_df_std["label"] = (
+        pool_df_std["Nome"].astype(str) + " " +
+        pool_df_std["Cognome"].astype(str) + " (" +
+        pool_df_std["Struttura"].astype(str) + ")"
+    )
+    target_label = st.selectbox("Infermiere target", pool_df_std["label"].tolist())
+    target_id = pool_df_std.loc[pool_df_std["label"] == target_label, "ID"].iloc[0]
+
+    st.markdown("---")
+    st.markdown("### Filtri competenze")
+
+    # Selezione Dimensioni DPS (multi)
+    dims_sel = st.multiselect("Dimensioni DPS", [d for d in DIMENSIONS_ORDER if d in dim_to_cols])
+
+    if not dims_sel:
+        st.info("Seleziona almeno una **Dimensione DPS** per continuare.")
+        st.stop()
+
+    # Competenze figlie disponibili (aggregate dalle dimensioni selezionate)
+    candidate_comp_cols = []
+    for d in dims_sel:
+        candidate_comp_cols.extend(dim_to_cols.get(d, []))
+    # dedup mantenendo ordine
+    seen = set(); candidate_comp_cols = [c for c in candidate_comp_cols if not (c in seen or seen.add(c))]
+
+    # Selezione competenze (multi) — se nessuna, useremo TUTTE quelle delle dimensioni selezionate
+    comps_sel = st.multiselect("Competenze (opzionale — se vuoto, usa tutte quelle delle dimensioni scelte)",
+                               candidate_comp_cols, default=[])
+
+# Determina set finale di competenze per similarity
+feat_cols = comps_sel if comps_sel else candidate_comp_cols
+if not feat_cols:
+    st.warning("Nessuna competenza disponibile per le dimensioni scelte.")
+    st.stop()
+
+# -------------------- Similarity computing (ONLY selected competences) --------------------
+# Vettore target (0..100) sulle feature scelte
+row_target = df_std[df_std["ID"] == target_id].iloc[0]
+v_target = row_target[feat_cols].astype(float).values.reshape(1, -1)
+
+# Matrice candidati (esclude target)
+candidates = df_std[df_std["ID"] != target_id].copy()
+if strutture_sel:
+    candidates = candidates[candidates["Struttura"].isin(strutture_sel)]
+
+X = candidates[feat_cols].astype(float).values
+sim = cosine_similarity(v_target, X).ravel()  # 0..1
+
+ranking = candidates[["ID", "Nome", "Cognome", "Struttura"]].copy()
+ranking["Similarity (0–100)"] = sim * 100.0
+ranking = ranking.sort_values("Similarity (0–100)", ascending=False).reset_index(drop=True)
+
+st.subheader("Risultati — profili più simili al target (0–100)")
+st.caption(f"Target: **{row_target['Nome']} {row_target['Cognome']} ({row_target['Struttura']})**")
+st.write(f"**Dimensioni selezionate:** {', '.join(dims_sel)}")
+st.write(f"**Competenze usate per la similarità:** {len(feat_cols)}")
+
+# Tabella ranking
+st.dataframe(
+    ranking.assign(**{"Similarity (0–100)": ranking["Similarity (0–100)"].round(1)}),
+    hide_index=True,
+    use_container_width=True
+)
+
+# Grafico barre TOP N (palette Lombardia)
+TOP_N = st.slider("Mostra TOP N (grafico)", min_value=5, max_value=min(50, len(ranking)), value=min(20, len(ranking)), step=1)
+bars_df = ranking.head(TOP_N).copy()
+bars_df["Etichetta"] = bars_df["Cognome"].astype(str) + " " + bars_df["Nome"].astype(str) + " (" + bars_df["Struttura"].astype(str) + ")"
+
+bar_chart = (
+    alt.Chart(bars_df)
+    .mark_bar(**BAR_BORDER)
+    .encode(
+        x=alt.X("Similarity (0–100):Q", title="Similarity 0–100"),
+        y=alt.Y("Etichetta:N", sort=None, title=None),
+        color=alt.Color("Similarity (0–100):Q", scale=GREEN_SCALE, legend=None),
+        tooltip=[alt.Tooltip("Etichetta:N"), alt.Tooltip("Similarity (0–100):Q", format=".1f")],
+    )
+    .properties(height=36 * len(bars_df))
+)
+st.altair_chart(bar_chart, use_container_width=True)
+
+# -------------------- Comparison: scegli manualmente un candidato dal ranking --------------------
+st.markdown("### Confronta con un candidato del ranking")
+compare_choice = st.selectbox("Scegli infermiere da confrontare", bars_df["Etichetta"].tolist() if len(bars_df) else ranking["Cognome"].astype(str) + " " + ranking["Nome"].astype(str) + " (" + ranking["Struttura"].astype(str) + ")")
+
+# ID del comparato
+if compare_choice in bars_df["Etichetta"].values:
+    compare_id = bars_df.loc[bars_df["Etichetta"] == compare_choice, "ID"].iloc[0]
+else:
+    tmp = ranking.copy()
+    tmp["Etichetta"] = tmp["Cognome"].astype(str) + " " + tmp["Nome"].astype(str) + " (" + tmp["Struttura"].astype(str) + ")"
+    compare_id = tmp.loc[tmp["Etichetta"] == compare_choice, "ID"].iloc[0]
+
+row_compare_std = df_std[df_std["ID"] == compare_id].iloc[0]
+row_compare_dims = df_dims[df_dims["ID"] == compare_id].iloc[0]
+
+c1, c2 = st.columns(2)
+
+# ---- Radar 8 dimensioni (target vs comparato) ----
+with c1:
+    st.markdown("#### Radar — 8 dimensioni DPS")
+    r_target = [float(df_dims.loc[df_dims["ID"] == target_id, d].iloc[0]) for d in DIMENSIONS_ORDER]
+    r_compare = [float(row_compare_dims[d]) for d in DIMENSIONS_ORDER]
+
+    radar_fig = go.Figure()
+    radar_fig.add_trace(go.Scatterpolar(r=r_target + [r_target[0]], theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
+                                        name="Target", line=dict(color="black", width=2), fill='toself', fillcolor="rgba(28,130,62,0.25)"))
+    radar_fig.add_trace(go.Scatte rpolar(r=r_compare + [r_compare[0]], theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
+                                        name="Comparato", line=dict(color="black", width=2), fill='toself', fillcolor="rgba(52,141,69,0.25)"))
+    radar_fig.update_layout(showlegend=True, polar=dict(radialaxis=dict(range=[0, 100])), height=430, margin=dict(l=10,r=10,t=10,b=10))
+    st.plotly_chart(radar_fig, use_container_width=True)
+
+# ---- Barre confronto competenze selezionate ----
+with c2:
+    st.markdown("#### Confronto competenze selezionate")
+    comp_cmp = pd.DataFrame({
+        "Competenza": feat_cols,
+        "Target": [float(row_target[c]) for c in feat_cols],
+        "Comparato": [float(row_compare_std[c]) for c in feat_cols],
+    })
+    # long format
+    comp_cmp_long = comp_cmp.melt(id_vars="Competenza", var_name="Persona", value_name="Score")
+    comp_cmp_long["CompetenzaShort"] = comp_cmp_long["Competenza"].apply(lambda s: s if len(s) <= 40 else s[:39] + "…")
+
+    comp_chart = (
+        alt.Chart(comp_cmp_long)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            x=alt.X("Score:Q", title="Score 0–100"),
+            y=alt.Y("CompetenzaShort:N", sort=None, title=None),
+            color=alt.Color("Score:Q", scale=GREEN_SCALE, legend=None),
+            column=alt.Column("Persona:N", header=alt.Header(title=None))
+        )
+        .properties(height=max(240, 24 * len(feat_cols)))
+        .resolve_scale(x='shared', y='shared', color='independent')
+    )
+    st.altair_chart(comp_chart, use_container_width=True)
+
+st.caption("Similarity calcolata SOLO sulle competenze selezionate. Palette Lombardia (verde) e bordi neri ovunque.")
