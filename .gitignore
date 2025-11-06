@@ -205,3 +205,20 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# --- SANITA' PRIVACY ---
+*.csv
+*.xlsx
+*.xls
+*.json
+*.parquet
+data/
+dataset/
+*.sav
+*.dta
+
+# credenziali
+.env
+.env.*
+secrets.toml
+
