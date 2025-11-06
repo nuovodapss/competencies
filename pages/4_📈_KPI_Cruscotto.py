@@ -98,6 +98,8 @@ with c2:
 with c3:
     st.metric("Soglia VERDE", f"≥ {THRESH_WARN}")
 
+
+
 # =========================================================
 # 2) Distribuzione globale + (se filtrato) distribuzione reparto
 # =========================================================
@@ -111,17 +113,20 @@ global_long = df_dims.melt(
     value_name="Score"
 )
 
+# boxplot GLOBAL
 box_global = (
     alt.Chart(global_long)
     .mark_boxplot(color="#348d45", stroke="black", strokeWidth=1)
     .encode(
         x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
     )
     .properties(height=360, title="GLOBAL")
 )
 
 if use_filter:
+
+    # dati long LOCALE
     local_long = df_view.melt(
         id_vars=["ID","Nome","Cognome","Struttura"],
         value_vars=DIMENSIONS_ORDER,
@@ -136,12 +141,18 @@ if use_filter:
             x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
             y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
         )
-        .properties(height=360, title=f"{struttura_sel}")
+        .properties(height=360, title=struttura_sel)
     )
 
     c1, c2 = st.columns(2)
-    with c1: st.altair_chart(box_global, use_container_width=True)
-    with c2: st.altair_chart(box_local, use_container_width
+    with c1:
+        st.altair_chart(box_global, use_container_width=True)
+    with c2:
+        st.altair_chart(box_local, use_container_width=True)
+
+else:
+    st.altair_chart(box_global, use_container_width=True)
+
 
 
 # =========================================================
