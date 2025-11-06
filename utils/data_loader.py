@@ -34,7 +34,12 @@ def recode_competences(df: pd.DataFrame) -> pd.DataFrame:
     comp_cols = df.columns[4:]
 
     for col in comp_cols:
-        df[col] = df[col].map(RECODE_MAP)  # converte stringa → numero
+df[col] = (
+    df[col].astype(str)
+           .str.strip()
+           .str.title()          # Normalizza casing (N, Pav, C, A, E)
+           .map(RECODE_MAP)
+)
 
     return df
 
