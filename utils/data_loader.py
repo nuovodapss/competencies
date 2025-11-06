@@ -14,7 +14,6 @@ nessun nominativo salvato.
 import pandas as pd
 from utils.dimension_mapping import DIM_MAP
 
-
 ### 1) mapping recoding centralizzato
 RECODE_MAP = {
     "N": 1,
@@ -88,6 +87,11 @@ def prepare_dataframe(df: pd.DataFrame):
     df_standardized = standardize_0_100(df_recoded)
     df_dimensions = compute_dimensions(df_standardized)
 
+    # -------- FIX identità garantita + ordine sempre uguale
+    IDENTITY_COLS = ["ID","Nome","Cognome","Struttura"]
+    df_dimensions = df_dimensions[IDENTITY_COLS + [c for c in df_dimensions.columns if c not in IDENTITY_COLS]]
+
     return df_recoded, df_standardized, df_dimensions
+
 
 
