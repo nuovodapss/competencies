@@ -1,169 +1,169 @@
 # --------------------------------------------------------------
 # 2_🧑‍⚕️_Nurse_Matrix.py
-# Obiettivo: profilo per singolo infermiere, selezione per COGNOME.
-# - Recoding N/Pav/C/A/E -> 1..5 via utils.data_loader
-# - Percentile per competenza (rispetto a tutti)
-# - Vista tabellare + heatmap (verticale) del profilo
-# Privacy: mostra un solo nominativo selezionato; niente esport dei nominativi.
+# Profilo individuale: 8 dimensioni DPS + dettaglio competenze
+# - Selezione: prima Struttura, poi Infermiere
+# - Matrice 8 dimensioni (0–100), bordo nero, rosso→verde
+# - Tabella singole competenze con Dimensione DPS (ordinata)
 # --------------------------------------------------------------
 
 import os
 import pandas as pd
 import streamlit as st
 import altair as alt
+
 from utils.data_loader import prepare_dataframe
+from utils.dimension_mapping import DIM_MAP
 
 st.set_page_config(page_title="🧑‍⚕️ Nurse Matrix", page_icon="🧑‍⚕️", layout="wide")
-st.title("🧑‍⚕️ Nurse Matrix — profilo competenze personale")
+st.title("🧑‍⚕️ Nurse Matrix — Profilo individuale")
 
-st.caption("Seleziona un cognome e visualizza la matrice delle competenze (livello 1–5) e il percentile per competenza.")
-
-# -----------------------
-# 1) Input dati (EXCEL)
-# -----------------------
+# ---------- Sorgente dati ----------
 excel_env = os.getenv("EXCEL_PATH", "").strip()
 with st.expander("Sorgente dati"):
-    st.write("- Preferito: variabile d'ambiente **EXCEL_PATH**.")
+    st.write("- Preferito: `EXCEL_PATH` impostato a livello di sistema.")
     uploaded = st.file_uploader("Oppure carica Excel locale", type=["xlsx"])
 
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        src = f"EXCEL_PATH: `{excel_env}`"
+        src_msg = f"EXCEL_PATH: `{excel_env}`"
     except Exception as e:
         st.error(f"Errore EXCEL_PATH: {e}")
-        raw_df = None
-        src = "Sorgente non disponibile"
+        st.stop()
 elif uploaded is not None:
     try:
         raw_df = pd.read_excel(uploaded)
-        src = "Upload locale"
+        src_msg = "Upload locale"
     except Exception as e:
         st.error(f"Errore file upload: {e}")
-        raw_df = None
-        src = "Sorgente non disponibile"
-else:
-    raw_df = None
-    src = "Nessuna sorgente selezionata"
-
-st.caption(f"**Sorgente dati**: {src}")
-if raw_df is None:
-    st.stop()
-
-# -----------------------
-# 2) Pre-processing
-# -----------------------
-df_recoded, df_std = prepare_dataframe(raw_df)   # 1..5 e 0..100
-ID_COLS = ["ID", "Nome", "Cognome", "Struttura"]
-COMP_COLS = df_recoded.columns[4:]               # dalla 5ª colonna in poi
-
-# -----------------------
-# 3) Selettore per Cognome
-# -----------------------
-st.sidebar.markdown("### Filtro")
-cognomi = sorted(df_recoded["Cognome"].dropna().astype(str).unique().tolist())
-cognome_sel = st.sidebar.selectbox("Cognome", ["— scegli —"] + cognomi)
-
-if cognome_sel == "— scegli —":
-    st.info("Seleziona un cognome dalla sidebar per continuare.")
-    st.stop()
-
-# Lista candidati con quel cognome (possono esserci omonimi)
-cand_df = df_recoded[df_recoded["Cognome"].astype(str) == cognome_sel].copy()
-if cand_df.empty:
-    st.warning("Nessun infermiere trovato per quel cognome.")
-    st.stop()
-
-# Se più persone con stesso cognome: scegli Nome + Struttura
-if len(cand_df) > 1:
-    opzioni = (
-        cand_df
-        .assign(Etichetta=lambda d: d["Cognome"] + ", " + d["Nome"] + " — " + d["Struttura"])
-        [["ID", "Etichetta"]]
-        .values.tolist()
-    )
-    label2id = {lab: _id for _id, lab in opzioni}
-    scelta = st.sidebar.selectbox("Seleziona la persona", ["— scegli —"] + [o[1] for o in opzioni])
-    if scelta == "— scegli —":
         st.stop()
-    id_sel = label2id[scelta]
-    row = df_recoded[df_recoded["ID"] == id_sel].iloc[0]
 else:
-    row = cand_df.iloc[0]
+    st.info("Carica un file o imposta EXCEL_PATH per continuare.")
+    st.stop()
 
-# -----------------------
-# 4) Profilo selezionato
-# -----------------------
-nome_completo = f"{row['Cognome']}, {row['Nome']}"
-struttura = row["Struttura"]
-st.subheader(f"Profilo: {nome_completo}  ·  {struttura}")
+st.caption(f"**Sorgente dati**: {src_msg}")
 
-# Valori 1..5 del selezionato
-vals_15 = row[COMP_COLS].astype(float)
+# ---------- Prep dati ----------
+# prepare_dataframe → (df_recoded 1..5, df_std 0..100, df_dims 0..100 per dimensioni)
+df_rec, df_std, df_dims = prepare_dataframe(raw_df)
 
-# Percentili globali (per ogni competenza)
-# rank pct su TUTTI gli operatori, colonna per colonna
-df_pct = df_recoded.copy()
-for c in COMP_COLS:
-    df_pct[c] = df_recoded[c].rank(pct=True, method="average") * 100.0
+# Ordine dimensioni ufficiale
+DIMENSIONS_ORDER = [
+    "Collaborazione e comunicazione",
+    "Etica, Equità e Advocacy",
+    "Evidence Based Practice (EBP)",
+    "Leadership e cultura assistenziale",
+    "Educazione",
+    "Presa in carico e pianificazione dell'assistenza",
+    "Sicurezza e qualità delle cure",
+    "Sviluppo professionale",
+]
 
-# percentili del selezionato
-row_pct = df_pct[df_pct["ID"] == row["ID"]].iloc[0][COMP_COLS].astype(float)
+# Palette & stile (rosso→verde + bordo nero)
+COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
+BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 
-# Tabella profilo (competenza, livello 1..5, percentile 0..100)
-prof = pd.DataFrame({
-    "Competenza": COMP_COLS,
-    "Livello (1–5)": vals_15.values,
-    "Percentile (0–100)": row_pct.values
-}).sort_values("Percentile (0–100)", ascending=False).reset_index(drop=True)
+# ---------- Selezione: Struttura → Infermiere ----------
+with st.sidebar:
+    st.markdown("### Selezione")
+    strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
+    struttura_sel = st.selectbox("Struttura", ["— scegli —"] + strutture)
 
-c1, c2 = st.columns([1.2, 1])
-with c1:
-    st.markdown("#### Distribuzione per competenza (ordinata per percentile)")
-    st.dataframe(
-        prof.assign(**{"Percentile (0–100)": prof["Percentile (0–100)"].round(1)}),
-        hide_index=True,
-        use_container_width=True
-    )
-with c2:
-    st.metric("Media livello (1–5)", f"{vals_15.mean():.2f}")
-    st.metric("Media percentile", f"{row_pct.mean():.1f}")
+if struttura_sel == "— scegli —":
+    st.info("Seleziona una **Struttura** dalla sidebar per continuare.")
+    st.stop()
 
-# -----------------------
-# 5) Heatmap profilo (verticale)
-# -----------------------
-st.markdown("#### Heatmap profilo (percentile per competenza)")
-heat_df = prof.rename(columns={"Percentile (0–100)": "Percentile"})
-heat_df["Competenza"] = heat_df["Competenza"].astype(str)
+df_uo = df_dims[df_dims["Struttura"].astype(str) == struttura_sel].copy()
+if df_uo.empty:
+    st.warning("Nessun infermiere trovato per la struttura selezionata.")
+    st.stop()
 
-chart = (
-    alt.Chart(heat_df)
-    .mark_rect()
-    .encode(
-        y=alt.Y("Competenza:N", sort="-x", title=None),
-        x=alt.X("Percentile:Q", bin=alt.Bin(maxbins=50), title="Percentile"),
-        color=alt.Color("count():Q", title="Frequenza"),
-        tooltip=[
-            alt.Tooltip("Competenza:N"),
-            alt.Tooltip("Percentile:Q", format=".1f")
-        ]
-    )
-    .properties(height=500)
+# Opzioni infermiere (usa ID per disambiguare omonimi)
+df_uo["label"] = (
+    df_uo["Nome"].astype(str) + " " + df_uo["Cognome"].astype(str) + " (" + df_uo["Struttura"].astype(str) + ")"
 )
-st.altair_chart(chart, use_container_width=True)
+options = df_uo[["ID", "label"]].values.tolist()
+label2id = {lab: _id for _id, lab in options}
 
-# Variante: barra orizzontale singola per ogni competenza (più “profilo”)
-st.markdown("#### Profilo per competenza (barra orizzontale)")
-bars = (
-    alt.Chart(heat_df)
-    .mark_bar()
-    .encode(
-        x=alt.X("Percentile:Q", title="Percentile (0–100)"),
-        y=alt.Y("Competenza:N", sort="-x", title=None),
-        color=alt.value("#348d45")
+with st.sidebar:
+    nurse_label = st.selectbox("Infermiere", ["— scegli —"] + [o[1] for o in options])
+
+if nurse_label == "— scegli —":
+    st.info("Seleziona un **Infermiere** per mostrare il profilo.")
+    st.stop()
+
+nurse_id = label2id[nurse_label]
+
+# Recupera riga selezionata su df_std (per competenze 0–100) e df_dims (per dimensioni)
+row_std = df_std[df_std["ID"] == nurse_id]
+row_dims = df_dims[df_dims["ID"] == nurse_id]
+
+if row_std.empty or row_dims.empty:
+    st.error("Impossibile trovare i dati dell'infermiere selezionato.")
+    st.stop()
+
+row_std = row_std.iloc[0]
+row_dims = row_dims.iloc[0]
+
+nome_full = f"{row_dims['Nome']} {row_dims['Cognome']}"
+st.subheader(f"Profilo: {nome_full} — {row_dims['Struttura']}")
+
+# ---------- Matrice 8 dimensioni (0–100) ----------
+st.markdown("#### Dimensioni DPS (0–100)")
+
+dim_vals = []
+for dim in DIMENSIONS_ORDER:
+    if dim in df_dims.columns:
+        dim_vals.append({"Dimensione": dim, "Score": float(row_dims[dim])})
+
+dim_df = pd.DataFrame(dim_vals)
+
+if not dim_df.empty:
+    chart_dims = (
+        alt.Chart(dim_df)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            x=alt.X("Score:Q", title="Score 0–100"),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            color=alt.Color("Score:Q", scale=COLOR_SCALE, legend=None),
+            tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Score:Q", format=".1f")],
+        )
+        .properties(height=320)
     )
-    .properties(height=700)
-)
-st.altair_chart(bars, use_container_width=True)
+    st.altair_chart(chart_dims, use_container_width=True)
 
-st.caption("Il percentile è calcolato rispetto a tutti gli operatori per ciascuna competenza.")
+# ---------- Tabella singole competenze (ordinata per Dimensione DPS) ----------
+st.markdown("#### Dettaglio competenze (0–100)")
+
+# Mappa colonna competenza → Dimensione DPS (da DIM_MAP index-based)
+comp_cols = df_std.columns[4:]  # tutte le colonne competenze 0–100
+col_to_dim = {}
+for idx, dim_name in DIM_MAP.items():
+    if dim_name is None:
+        continue
+    # protezione per index errati (se in futuro il file cambiasse)
+    if 0 <= idx < len(comp_cols):
+        col_to_dim[comp_cols[idx]] = dim_name
+
+# Costruisci tabella: Competenza | Dimensione DPS | Score
+rows = []
+for col in comp_cols:
+    dim_name = col_to_dim.get(col, "— non mappata —")
+    rows.append({"Competenza": str(col), "Dimensione DPS": dim_name, "Score (0–100)": float(row_std[col])})
+
+tbl = pd.DataFrame(rows)
+
+# Ordina per Dimensione DPS (ordine ufficiale) poi per Score desc
+# per rispettare l'ordine definito, creiamo una categoria ordinata
+cat_order = {name: i for i, name in enumerate(DIMENSIONS_ORDER)}
+tbl["dim_order"] = tbl["Dimensione DPS"].map(cat_order).fillna(9999)
+tbl = tbl.sort_values(["dim_order", "Score (0–100)"], ascending=[True, False]).drop(columns=["dim_order"])
+
+st.dataframe(
+    tbl.assign(**{"Score (0–100)": tbl["Score (0–100)"].round(1)}),
+    hide_index=True,
+    use_container_width=True
+)
+
+st.caption("Barre e colori: bordo nero; scala 0–100 dal rosso (basso) al verde (alto).")
+
