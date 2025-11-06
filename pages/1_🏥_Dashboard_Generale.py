@@ -1,19 +1,16 @@
 # --------------------------------------------------------------
-# 1) DESCRIZIONE (per sviluppatori)
-# --------------------------------------------------------------
-# Pagina: Dashboard Generale per Reparto (Struttura)
-# Obiettivo: mostrare la distribuzione "percentile per competenza"
-#            aggregata a livello di Struttura.
-# Scelta metodologica (concordata):
-#   (2) Percentile calcolato per ogni competenza (colonna),
-#       poi media per Struttura (reparto).
+# 1_🏥_Dashboard_Generale.py
+# DASHBOARD GENERALE — Dimensioni Teoriche DPS
 #
-# NOTE PRIVACY:
-# - In questa pagina NON mostriamo nominativi/ID.
-# - L'Excel viene caricato da EXCEL_PATH (env) oppure via file_uploader (solo locale).
-# - Il recoding/standardizzazione è centralizzato in utils.data_loader.
+# Contenuti:
+#  A) Overview reparto: medie (0–100) delle 8 dimensioni in ordine standard
+#  B) Ranking infermieri per dimensione selezionata (Nome Cognome (Struttura))
 #
-# Dipendenze grafiche: Altair (già incluso in Streamlit)
+# Note:
+#  - Usa data_loader.prepare_dataframe → df_recoded, df_std, df_dims
+#  - df_dims contiene prime 4 colonne identità + 8 colonne dimensioni 0–100
+#  - Palette richiesta: rosso (1) → verde (100), barre con bordo nero
+#  - Facoltativo: filtro per Struttura dalla sidebar
 # --------------------------------------------------------------
 
 import os
@@ -21,161 +18,179 @@ import pandas as pd
 import streamlit as st
 import altair as alt
 
-# Modulo dati centralizzato (recode 1..5, standard 0..100)
 from utils.data_loader import prepare_dataframe
 
-# --------------------------------------------------------------
-# 2) HEADER / LAYOUT
-# --------------------------------------------------------------
 st.set_page_config(page_title="🏥 Dashboard generale", page_icon="🏥", layout="wide")
-st.title("🏥 Dashboard generale — Distribuzione per Struttura")
+st.title("🏥 Dashboard generale — Dimensioni DPS")
 
-st.caption("Percentile per singola competenza → media per Struttura. "
-           "Questa pagina è aggregata: **nessun nominativo** viene mostrato.")
-
-# --------------------------------------------------------------
-# 3) INPUT DATI
-#    a) Proviamo a leggere da variabile d'ambiente EXCEL_PATH (sicuro, non commit)
-#    b) Se non impostata, consentiamo upload locale (sviluppo)
-# --------------------------------------------------------------
+# ---------------------------
+# Sezione: Sorgente dati
+# ---------------------------
 excel_env = os.getenv("EXCEL_PATH", "").strip()
-
 with st.expander("Sorgente dati (solo locale)"):
     st.write(
-        "- Preferito: imposta la variabile d'ambiente `EXCEL_PATH` con il path dell'Excel sul tuo Mac.\n"
-        "- In alternativa, usa il **file uploader** qui sotto (solo sviluppo locale)."
+        "- Preferito: imposta la variabile d’ambiente `EXCEL_PATH` col percorso dell’Excel."
+        "\n- In alternativa, carica il file da qui sotto."
     )
     uploaded = st.file_uploader("Carica Excel locale", type=["xlsx"])
 
-# logica scelta sorgente
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        source_msg = f"Caricato da EXCEL_PATH: `{excel_env}`"
+        src_msg = f"EXCEL_PATH: `{excel_env}`"
     except Exception as e:
-        st.error(f"Errore nel leggere EXCEL_PATH: {e}")
-        raw_df = None
-        source_msg = "Sorgente non disponibile"
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+        raw_df, src_msg = None, "Sorgente non disponibile"
 elif uploaded is not None:
     try:
         raw_df = pd.read_excel(uploaded)
-        source_msg = "Caricato da file uploader (sviluppo locale)"
+        src_msg = "Upload locale"
     except Exception as e:
-        st.error(f"Errore nel leggere il file uploadato: {e}")
-        raw_df = None
-        source_msg = "Sorgente non disponibile"
+        st.error(f"Errore lettura file: {e}")
+        raw_df, src_msg = None, "Sorgente non disponibile"
 else:
-    raw_df = None
-    source_msg = "Nessuna sorgente selezionata"
+    raw_df, src_msg = None, "Nessuna sorgente selezionata"
 
-st.caption(f"**Sorgente dati**: {source_msg}")
-
+st.caption(f"**Sorgente dati**: {src_msg}")
 if raw_df is None:
-    st.info("Carica il file Excel o imposta EXCEL_PATH per proseguire.")
     st.stop()
 
-# --------------------------------------------------------------
-# 4) PRE-PROCESSING
-#    - Recode (N,Pav,C,A,E → 1..5)
-#    - Standardizzazione 0–100
-# --------------------------------------------------------------
-df_recoded, df_std = prepare_dataframe(raw_df)
+# ---------------------------
+# Pre-processing & Dimensions
+# ---------------------------
+# prepare_dataframe restituisce: df_recoded (1..5), df_standardized (0..100), df_dimensions (0..100)
+df_rec, df_std, df_dims = prepare_dataframe(raw_df)
 
-# --------------------------------------------------------------
-# 5) CALCOLO PERCENTILE PER COMPETENZA
-#    Definizione: per OGNI colonna di competenza (dalla 5a in poi),
-#    calcoliamo il rank percentile (0..100) rispetto a TUTTI gli infermieri.
-#    Poi, per Struttura, facciamo la media su:
-#        - tutte le competenze
-#        - tutti gli infermieri della Struttura
-#    Output: un DataFrame con indice Struttura e colonna 'Percentile_Medio'.
-# --------------------------------------------------------------
-ID_COLS = ["ID", "Nome", "Cognome", "Struttura"]
-comp_cols = df_recoded.columns[4:]  # dalla quinta colonna in poi: competenze
+# Ordine dimensioni ufficiale DPS (stesso ovunque)
+DIMENSIONS_ORDER = [
+    "Collaborazione e comunicazione",
+    "Etica, Equità e Advocacy",
+    "Evidence Based Practice (EBP)",
+    "Leadership e cultura assistenziale",
+    "Educazione",
+    "Presa in carico e pianificazione dell'assistenza",
+    "Sicurezza e qualità delle cure",
+    "Sviluppo professionale",
+]
 
-# 5.a) Costruisco una copia solo con colonne necessarie
-df_num = df_recoded[ID_COLS + list(comp_cols)].copy()
+# Colori: gradiente rosso→verde (0..100)
+COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
+BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 
-# 5.b) Percentile per colonna competenza (metodo 'average' per legami)
-df_pct = df_num.copy()
-for col in comp_cols:
-    # rank pct True → 0..1; *100 per 0..100
-    df_pct[col] = df_num[col].rank(pct=True, method="average") * 100.0
-
-# 5.c) Media per Struttura:
-#     - media su tutte le competenze (colonne)
-#     - poi media tra gli infermieri della stessa Struttura
-df_pct["PercentileMedioPersonale"] = df_pct[comp_cols].mean(axis=1)  # media colonne per infermiere
-agg = (
-    df_pct.groupby("Struttura", as_index=False)["PercentileMedioPersonale"]
-    .mean()
-    .rename(columns={"PercentileMedioPersonale": "Percentile_Medio_Struttura"})
-)
-
-# Ordino per ranking (discendente)
-agg = agg.sort_values("Percentile_Medio_Struttura", ascending=False).reset_index(drop=True)
-
-# --------------------------------------------------------------
-# 6) KPI DI TESTA + FILTRI
-# --------------------------------------------------------------
-n_strutture = agg["Struttura"].nunique()
-st.metric("Strutture (reparti) analizzate", n_strutture)
-
+# ---------------------------
+# Sidebar: Filtri
+# ---------------------------
 with st.sidebar:
     st.markdown("### Filtri")
-    # filtro opzionale: cerca una o più Strutture
-    scelte = st.multiselect("Seleziona Strutture (opzionale)", agg["Struttura"].tolist())
-    if scelte:
-        agg_view = agg[agg["Struttura"].isin(scelte)].copy()
-    else:
-        agg_view = agg.copy()
+    strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
+    struttura_sel = st.multiselect("Struttura (opzionale)", strutture)
 
-# --------------------------------------------------------------
-# 7) VISUALIZZAZIONI
-#    7.a) Bar chart (fino a ~25 strutture va bene)
-#    7.b) Tabella ordinata (ranking)
-# --------------------------------------------------------------
+# Applica filtro struttura
+if struttura_sel:
+    view = df_dims[df_dims["Struttura"].isin(struttura_sel)].copy()
+else:
+    view = df_dims.copy()
 
-st.subheader("Ranking percentili medi per Struttura")
+# ---------------------------
+# A) Overview: medie per dimensione (0–100)
+# ---------------------------
+st.subheader("A) Medie di reparto per Dimensione (0–100)")
 
-# palette Lombardia (verde) – usiamo un colore unico coerente
-palette_green = "#348d45"  # tra quelli che hai indicato
+# calcola media dimensione su sample filtrato
+overview = []
+for dim in DIMENSIONS_ORDER:
+    if dim in view.columns:
+        overview.append({"Dimensione": dim, "Media": float(view[dim].mean())})
+ov_df = pd.DataFrame(overview)
 
-chart = (
-    alt.Chart(agg_view)
-    .mark_bar()
-    .encode(
-        x=alt.X("Percentile_Medio_Struttura:Q", title="Percentile medio (0–100)"),
-        y=alt.Y("Struttura:N", sort="-x", title="Struttura"),
-        tooltip=[
-            alt.Tooltip("Struttura:N", title="Struttura"),
-            alt.Tooltip("Percentile_Medio_Struttura:Q", title="Percentile medio", format=".1f")
-        ],
-        color=alt.value(palette_green)
+# grafico barre orizzontali con bordo nero + colore rosso→verde in base al valore
+if not ov_df.empty:
+    chart = (
+        alt.Chart(ov_df)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            x=alt.X("Media:Q", title="Media 0–100"),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None),
+            tooltip=[
+                alt.Tooltip("Dimensione:N"),
+                alt.Tooltip("Media:Q", format=".1f")
+            ],
+        )
+        .properties(height=320)
     )
-    .properties(height=500)
-)
+    st.altair_chart(chart, use_container_width=True)
 
-st.altair_chart(chart, use_container_width=True)
-
-st.caption("Il percentile è calcolato per ogni competenza e poi mediato per Struttura e per persona.")
-
-# Tabella ordinata
-st.subheader("Tabella dettagli (ordinata)")
+# tabella compatta
 st.dataframe(
-    agg_view.assign(**{"Percentile_Medio_Struttura": agg_view["Percentile_Medio_Struttura"].round(1)}),
+    ov_df.assign(**{"Media": ov_df["Media"].round(1)}),
     hide_index=True,
     use_container_width=True
 )
 
-# --------------------------------------------------------------
-# 8) (OPZIONALE) ESPORTO LA VISTA RANKING (SOLO LOCALE)
-# --------------------------------------------------------------
-with st.expander("Esporta vista (CSV, solo locale)"):
-    csv = agg_view.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        "Scarica ranking per Struttura (.csv)",
-        data=csv,
-        file_name="ranking_strutture_percentile.csv",
-        mime="text/csv",
+# ---------------------------
+# B) Ranking infermieri per dimensione selezionata
+# ---------------------------
+st.subheader("B) Ranking infermieri per Dimensione")
+
+# Selettore dimensione
+dims_disponibili = [d for d in DIMENSIONS_ORDER if d in view.columns]
+dim_choice = st.selectbox("Scegli una dimensione", dims_disponibili)
+
+# Costruisco etichetta "Nome Cognome (Struttura)"
+rank_df = view.copy()
+rank_df["Etichetta"] = (
+    rank_df["Nome"].astype(str)
+    + " "
+    + rank_df["Cognome"].astype(str)
+    + " ("
+    + rank_df["Struttura"].astype(str)
+    + ")"
+)
+
+# Ranking decrescente
+rank_dim = (
+    rank_df[["Etichetta", dim_choice]]
+    .rename(columns={dim_choice: "Score"})
+    .sort_values("Score", ascending=False)
+    .reset_index(drop=True)
+)
+
+# Top N visualizzabili (evita grafici troppo lunghi)
+TOP_N = st.slider("Mostra TOP N", min_value=5, max_value=50, value=20, step=1)
+
+c1, c2 = st.columns([1.2, 1])
+with c1:
+    # Bar plot verticale TOP N con bordo nero + scala rosso→verde
+    top_df = rank_dim.head(TOP_N)
+    chart_rank = (
+        alt.Chart(top_df)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            x=alt.X("Etichetta:N", sort=None, title=None),
+            y=alt.Y("Score:Q", title=f"{dim_choice} (0–100)"),
+            color=alt.Color("Score:Q", scale=COLOR_SCALE, legend=None),
+            tooltip=[alt.Tooltip("Etichetta:N"), alt.Tooltip("Score:Q", format=".1f")],
+        )
+        .properties(height=400)
     )
+    st.altair_chart(chart_rank, use_container_width=True)
+
+with c2:
+    st.metric("Media (sample filtrato)", f"{view[dim_choice].mean():.1f}")
+    st.metric("Deviazione standard", f"{view[dim_choice].std():.1f}")
+    st.metric("N infermieri", f"{len(view)}")
+
+# Tabella completa (ordinata)
+st.markdown("**Tabella completa (ordinata)**")
+st.dataframe(
+    rank_dim.assign(**{"Score": rank_dim["Score"].round(1)}),
+    hide_index=True,
+    use_container_width=True
+)
+
+st.caption(
+    "Le medie/score sono 0–100 (da recoding 1..5 standardizzato). "
+    "Colori: rosso = valori più bassi, verde = valori più alti. Bordi neri come standard DPS."
+)
+
