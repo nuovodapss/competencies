@@ -135,35 +135,45 @@ if not dim_df.empty:
 # ---------- Tabella singole competenze (ordinata per Dimensione DPS) ----------
 st.markdown("#### Dettaglio competenze (0–100)")
 
-# Mappa colonna competenza → Dimensione DPS (da DIM_MAP index-based)
-comp_cols = df_std.columns[4:]  # tutte le colonne competenze 0–100
+comp_cols = df_std.columns[4:]  # tutte le competenze 0–100
+
+# mapping competenza → dimensione DPS
 col_to_dim = {}
 for idx, dim_name in DIM_MAP.items():
-    if dim_name is None:
-        continue
-    # protezione per index errati (se in futuro il file cambiasse)
+    if dim_name is None: continue
     if 0 <= idx < len(comp_cols):
         col_to_dim[comp_cols[idx]] = dim_name
 
-# Costruisci tabella: Competenza | Dimensione DPS | Score
 rows = []
 for col in comp_cols:
     dim_name = col_to_dim.get(col, "— non mappata —")
-    rows.append({"Competenza": str(col), "Dimensione DPS": dim_name, "Score (0–100)": float(row_std[col])})
+    rows.append({
+        "Competenza": str(col),
+        "Dimensione DPS": dim_name,
+        "Score (0–100)": float(row_std[col])
+    })
 
 tbl = pd.DataFrame(rows)
 
-# Ordina per Dimensione DPS (ordine ufficiale) poi per Score desc
-# per rispettare l'ordine definito, creiamo una categoria ordinata
+# ordine per dimensione DPS ufficiale
 cat_order = {name: i for i, name in enumerate(DIMENSIONS_ORDER)}
 tbl["dim_order"] = tbl["Dimensione DPS"].map(cat_order).fillna(9999)
 tbl = tbl.sort_values(["dim_order", "Score (0–100)"], ascending=[True, False]).drop(columns=["dim_order"])
 
-st.dataframe(
-    tbl.assign(**{"Score (0–100)": tbl["Score (0–100)"].round(1)}),
-    hide_index=True,
-    use_container_width=True
+# ---- heatmap verde rosso + bordo nero ----
+import matplotlib.colors as mcolors
+cmap = mcolors.LinearSegmentedColormap.from_list("", ["red", "yellow", "green"])
+
+def color_score(val):
+    color = mcolors.rgb2hex(cmap(val/100))
+    return f"background-color:{color}; border:1px solid black;"
+
+styled_tbl = (
+    tbl.assign(**{"Score (0–100)": tbl["Score (0–100)"].round(1)})
+       .style
+       .applymap(color_score, subset=["Score (0–100)"])
 )
 
-st.caption("Barre e colori: bordo nero; scala 0–100 dal rosso (basso) al verde (alto).")
+st.dataframe(styled_tbl, hide_index=True, use_container_width=True)
 
+st.caption("Palette lombardia: rosso (basso) → verde (alto), tutte le celle con bordo nero")
