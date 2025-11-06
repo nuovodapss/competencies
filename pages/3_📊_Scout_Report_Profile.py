@@ -127,27 +127,29 @@ st.success(f"Cluster trovati: **{k_opt}** (selezionati con BIC).")
 # ----- (1) RADAR PLOT 8 dimensioni (Plotly) -----
 st.markdown("### Radar — 8 dimensioni DPS (0–100)")
 
-# Preparazione valori per radar nell'ordine fisso
 radar_vals = [float(row_dims[dim]) for dim in DIMENSIONS_ORDER]
-# Plotly Radar
+
 import plotly.graph_objects as go
 radar_fig = go.Figure()
+
 radar_fig.add_trace(go.Scatterpolar(
-    r=radar_vals + [radar_vals[0]],              # chiude il poligono
+    r=radar_vals + [radar_vals[0]],
     theta=DIMENSIONS_ORDER + [DIMENSIONS_ORDER[0]],
-    fill='toself',
     name=nome_full,
-    line=dict(color='rgba(0,0,0,1)', width=2)    # bordo nero
+    line=dict(color="black", width=2),                  # bordo nero
+    fill='toself',
+    fillcolor="rgba(28,130,62,0.25)"                    # PALETTE LOMBARDIA MATCH nurse clone target
 ))
+
 radar_fig.update_layout(
     showlegend=False,
-    polar=dict(
-        radialaxis=dict(range=[0, 100], tickfont=dict(size=10))
-    ),
+    polar=dict(radialaxis=dict(range=[0, 100], tickfont=dict(size=10))),
     margin=dict(l=10, r=10, t=10, b=10),
     height=420
 )
+
 st.plotly_chart(radar_fig, use_container_width=True)
+
 
 # ----- (2) Appartenenza ai cluster (bar orizzontali 0–100) -----
 st.markdown("### Appartenenza ai cluster (0–100)")
