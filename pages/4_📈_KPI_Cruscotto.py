@@ -160,8 +160,9 @@ else:
 
 
 
+
 # =========================================================
-# 3) Cluster mix (GMM, barre 100% stacked)
+# 3) Cluster mix (GMM, Pie + barre 100% stacked)
 # =========================================================
 st.subheader("3) Cluster mix (GMM, BIC) — composizione %")
 
@@ -171,34 +172,6 @@ with st.spinner("Calcolo clustering globale (GMM)…"):
 k_opt      = clust_out["k_opt"]
 labels_all = clust_out["labels"]              # 1..K su df_dims
 st.caption(f"K ottimale (BIC): **{k_opt}**")
-
-# --- Pie cluster composition GLOBAL + (if) REPARTO ---
-
-import plotly.express as px
-
-# pie GLOBAL
-pie_g = px.pie(
-    mix_g,
-    names="Cluster",
-    values="Perc",
-    title="GLOBAL composition",
-)
-pie_g.update_traces(textposition='inside', textinfo='percent+label',
-                    marker=dict(line=dict(color='black', width=1)))
-st.plotly_chart(pie_g, use_container_width=True)
-
-# pie REPARTO (solo se filtro attivo)
-if use_filter:
-    pie_v = px.pie(
-        mix_v,
-        names="Cluster",
-        values="Perc",
-        title=f"{struttura_sel} composition",
-    )
-    pie_v.update_traces(textposition='inside', textinfo='percent+label',
-                        marker=dict(line=dict(color='black', width=1)))
-    st.plotly_chart(pie_v, use_container_width=True)
-
 
 # composizione globale
 mix_g = (pd.Series(labels_all).value_counts(normalize=True)*100).sort_index()
@@ -214,9 +187,38 @@ mix_v.index = [f"Cluster {i}" for i in range(1, len(mix_v)+1)]
 mix_v = mix_v.rename("Perc").reset_index().rename(columns={"index":"Cluster"})
 mix_v["Scope"] = struttura_sel if use_filter else "GLOBAL (same)"
 
+# ---------- PIE ----------
+import plotly.express as px
+st.markdown("##### Distribuzione Cluster — Pie chart")
+
+c1, c2 = st.columns(2)
+
+with c1:
+    pie_g = px.pie(
+        mix_g,
+        names="Cluster",
+        values="Perc",
+        title="GLOBAL composition",
+    )
+    pie_g.update_traces(textposition='inside', textinfo='percent+label',
+                        marker=dict(line=dict(color='black', width=1)))
+    st.plotly_chart(pie_g, use_container_width=True)
+
+if use_filter:
+    with c2:
+        pie_v = px.pie(
+            mix_v,
+            names="Cluster",
+            values="Perc",
+            title=f"{struttura_sel} composition",
+        )
+        pie_v.update_traces(textposition='inside', textinfo='percent+label',
+                            marker=dict(line=dict(color='black', width=1)))
+        st.plotly_chart(pie_v, use_container_width=True)
+
+# ---------- STACKED 100% ----------
 mix_df = pd.concat([mix_g, mix_v], ignore_index=True)
 
-# 100% stacked (normalizzato)
 stack_chart = (
     alt.Chart(mix_df)
     .mark_bar(stroke="black", strokeWidth=1)
@@ -226,9 +228,10 @@ stack_chart = (
         color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
         tooltip=[alt.Tooltip("Scope:N"), alt.Tooltip("Cluster:N"), alt.Tooltip("Perc:Q", format=".1f")]
     )
-    .properties(height=120)
+    .properties(height=140)
 )
 st.altair_chart(stack_chart, use_container_width=True)
+
 
 
 # =========================================================
