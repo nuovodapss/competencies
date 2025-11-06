@@ -99,157 +99,139 @@ with c3:
     st.metric("Soglia VERDE", f"≥ {THRESH_WARN}")
 
 # =========================================================
-# 2) Distribuzione & Percentili GLOBALI (e marker della VIEW)
-#    - Boxplot globale per ogni dimensione
-#    - Punto (◇) che mostra la media della tua view (globale/selezione)
+# 2) Distribuzione globale + (se filtrato) distribuzione reparto
+#    - Boxplot VERDI con bordo nero
+#    - A sinistra GLOBAL, a destra (se attivo) REPARTO
 # =========================================================
-st.subheader("2) Distribuzione globale + posizione della tua vista")
+st.subheader("2) Distribuzione (boxplot)")
 
-# Prepara dati long globali
+# dati long GLOBAL
 global_long = df_dims.melt(
-    id_vars=["ID", "Nome", "Cognome", "Struttura"],
+    id_vars=["ID","Nome","Cognome","Struttura"],
     value_vars=[d for d in DIMENSIONS_ORDER if d in df_dims.columns],
     var_name="Dimensione",
     value_name="Score"
 )
 
-# Media della view corrente per marker
-view_mean_map = dict(zip(dims_mean["Dimensione"], dims_mean["Media"]))
-
-# Boxplot globale per dimensione
-box = (
+# boxplot GLOBAL (verde, bordo nero)
+box_global = (
     alt.Chart(global_long)
-    .mark_boxplot(color="black")  # bordo nero
+    .mark_boxplot(color="#348d45")  # verde
     .encode(
-        x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
+        x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
         y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
     )
-    .properties(height=360)
+    .properties(height=360, title="GLOBAL")
 )
 
-# Marker della media VIEW
-marker_df = pd.DataFrame({"Dimensione": DIMENSIONS_ORDER, "MediaView": [view_mean_map.get(d, np.nan) for d in DIMENSIONS_ORDER]})
-marker = (
-    alt.Chart(marker_df)
-    .mark_point(shape="diamond", size=80, filled=True, color="#348d45", stroke="black", strokeWidth=1)
-    .encode(
-        x=alt.X("MediaView:Q", title="Score 0–100"),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
-        tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("MediaView:Q", format=".1f")]
+# se filtro struttura: boxplot REPARTO
+if use_filter:
+    local_long = df_view.melt(
+        id_vars=["ID","Nome","Cognome","Struttura"],
+        value_vars=[d for d in DIMENSIONS_ORDER if d in df_view.columns],
+        var_name="Dimensione",
+        value_name="Score"
     )
-)
+    box_local = (
+        alt.Chart(local_long)
+        .mark_boxplot(color="#348d45")
+        .encode(
+            x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0,100])),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None)
+        )
+        .properties(height=360, title=f"{struttura_sel}")
+    )
+    c1, c2 = st.columns(2)
+    with c1: st.altair_chart(box_global, use_container_width=True)
+    with c2: st.altair_chart(box_local, use_container_width=True)
+else:
+    st.altair_chart(box_global, use_container_width=True)
 
-st.altair_chart(box + marker, use_container_width=True)
 
 # =========================================================
-# 3) Cluster mix (GMM globale) + mix della VIEW corrente
-#    - Fit GMM su df_dims intero (8 features)
-#    - Mostra mix % globale e della view (se filtrata)
+# 3) Cluster mix (GMM, barre 100% stacked)
 # =========================================================
-st.subheader("3) Cluster mix (GMM, auto-K via BIC)")
+st.subheader("3) Cluster mix (GMM, BIC) — composizione %")
 
 with st.spinner("Calcolo clustering globale (GMM)…"):
     clust_out = run_clustering(df_dims.copy(), DIMENSIONS_ORDER, k_min=2, k_max=8, random_state=42)
 
-k_opt = clust_out["k_opt"]
-labels_ser = clust_out["labels"]                         # 1..K (pd.Series allineata a df_dims)
-probs_df = clust_out["probs_df"]                         # contains ID, Nome, Cognome, Struttura, Cluster 1..K
-
+k_opt      = clust_out["k_opt"]
+labels_all = clust_out["labels"]              # 1..K su df_dims
 st.caption(f"K ottimale (BIC): **{k_opt}**")
 
-# Mix globale
-mix_global = pd.Series(labels_ser).value_counts(normalize=True).sort_index() * 100
-mix_global.index = [f"Cluster {i}" for i in range(1, len(mix_global) + 1)]
-mix_global_df = mix_global.reset_index()
-mix_global_df.columns = ["Cluster", "Perc"]
+# composizione globale
+mix_g = (pd.Series(labels_all).value_counts(normalize=True)*100).sort_index()
+mix_g.index = [f"Cluster {i}" for i in range(1, len(mix_g)+1)]
+mix_g = mix_g.rename("Perc").reset_index().rename(columns={"index":"Cluster"})
+mix_g["Scope"] = "GLOBAL"
 
-# Mix VIEW
-ids_view = set(df_view["ID"].tolist())
-labels_view = labels_ser[df_dims["ID"].isin(ids_view)]
-mix_view = pd.Series(labels_view).value_counts(normalize=True).sort_index() * 100
-mix_view.index = [f"Cluster {i}" for i in range(1, len(mix_view) + 1)]
-mix_view_df = mix_view.reset_index()
-mix_view_df.columns = ["Cluster", "Perc"]
+# composizione vista
+ids_view = set(df_view["ID"])
+labels_view = labels_all[df_dims["ID"].isin(ids_view)]
+mix_v = (pd.Series(labels_view).value_counts(normalize=True)*100).sort_index()
+mix_v.index = [f"Cluster {i}" for i in range(1, len(mix_v)+1)]
+mix_v = mix_v.rename("Perc").reset_index().rename(columns={"index":"Cluster"})
+mix_v["Scope"] = struttura_sel if use_filter else "GLOBAL (same)"
 
-c1, c2 = st.columns(2)
-with c1:
-    st.markdown("**Mix globale**")
-    chart_mix_g = (
-        alt.Chart(mix_global_df)
-        .mark_bar(**BAR_BORDER)
-        .encode(
-            x=alt.X("Perc:Q", title="%", scale=alt.Scale(domain=[0, 100])),
-            y=alt.Y("Cluster:N", sort=None, title=None),
-            color=alt.Color("Perc:Q", scale=COLOR_SCALE, legend=None),
-            tooltip=[alt.Tooltip("Cluster:N"), alt.Tooltip("Perc:Q", format=".1f")],
-        )
-        .properties(height=40 * len(mix_global_df))
+mix_df = pd.concat([mix_g, mix_v], ignore_index=True)
+
+# 100% stacked (normalizzato)
+stack_chart = (
+    alt.Chart(mix_df)
+    .mark_bar(stroke="black", strokeWidth=1)
+    .encode(
+        y=alt.Y("Scope:N", title=None),
+        x=alt.X("Perc:Q", stack="normalize", title="Composizione %"),
+        color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
+        tooltip=[alt.Tooltip("Scope:N"), alt.Tooltip("Cluster:N"), alt.Tooltip("Perc:Q", format=".1f")]
     )
-    st.altair_chart(chart_mix_g, use_container_width=True)
+    .properties(height=120)
+)
+st.altair_chart(stack_chart, use_container_width=True)
 
-with c2:
-    st.markdown("**Mix vista corrente**" + (f" — {struttura_sel}" if use_filter else ""))
-    # garantisci che compaiano tutti i cluster anche se 0%
-    completer = {f"Cluster {i}": 0.0 for i in range(1, k_opt + 1)}
-    mix_view_full = pd.DataFrame({"Cluster": list(completer.keys())}).merge(mix_view_df, on="Cluster", how="left").fillna(0.0)
-
-    chart_mix_v = (
-        alt.Chart(mix_view_full)
-        .mark_bar(**BAR_BORDER)
-        .encode(
-            x=alt.X("Perc:Q", title="%", scale=alt.Scale(domain=[0, 100])),
-            y=alt.Y("Cluster:N", sort=None, title=None),
-            color=alt.Color("Perc:Q", scale=COLOR_SCALE, legend=None),
-            tooltip=[alt.Tooltip("Cluster:N"), alt.Tooltip("Perc:Q", format=".1f")],
-        )
-        .properties(height=40 * len(mix_view_full))
-    )
-    st.altair_chart(chart_mix_v, use_container_width=True)
-
-with st.expander("Dettagli modello (BIC)"):
-    st.dataframe(clust_out["bic_table"].sort_values("K"), use_container_width=True)
 
 # =========================================================
-# 4) Coverage dimensioni vs soglie + Alert
-#    - % persone sopra 50 per ciascuna dimensione
-#    - elenco dimensioni sotto soglia (media view < 50)
+# 4) Coverage dimensioni & Alert
 # =========================================================
 st.subheader("4) Coverage dimensioni & Alert")
 
-# coverage: % persone nella view con score >= THRESH_LOW per ogni dimensione
-coverage = (df_view[DIMENSIONS_ORDER] >= THRESH_LOW).mean().reset_index()
+# assicurati che le 8 colonne siano numeriche
+df_cov = df_view.copy()
+for d in DIMENSIONS_ORDER:
+    if d in df_cov.columns:
+        df_cov[d] = pd.to_numeric(df_cov[d], errors="coerce")
+
+coverage = (df_cov[DIMENSIONS_ORDER] >= THRESH_LOW).mean().reset_index()
 coverage.columns = ["Dimensione", "Coverage %"]
+coverage["Coverage %"] = coverage["Coverage %"] * 100  # in percentuale
 
 cov_chart = (
     alt.Chart(coverage)
-    .mark_bar(**BAR_BORDER)
+    .mark_bar(stroke="black", strokeWidth=1)
     .encode(
-        x=alt.X("Coverage %:Q", title="Coverage %", scale=alt.Scale(domain=[0, 100])),
+        x=alt.X("Coverage %:Q", title="Coverage %", scale=alt.Scale(domain=[0,100])),
         y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
         color=alt.Color("Coverage %:Q", scale=COLOR_SCALE, legend=None),
-        tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Coverage %:Q", format=".1f")],
+        tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Coverage %:Q", format=".1f")]
     )
     .properties(height=330)
 )
 st.altair_chart(cov_chart, use_container_width=True)
 
-# alert dimensioni: media view < 50  /  warning: < 70
-alert_dim = dims_mean[dims_mean["Media"] < THRESH_LOW].copy()
-warn_dim  = dims_mean[(dims_mean["Media"] >= THRESH_LOW) & (dims_mean["Media"] < THRESH_WARN)].copy()
+# alert e warning
+dims_mean = df_view[DIMENSIONS_ORDER].apply(pd.to_numeric, errors="coerce").mean().reset_index()
+dims_mean.columns = ["Dimensione","Media"]
+
+alert_dim = dims_mean[dims_mean["Media"] < THRESH_LOW]
+warn_dim  = dims_mean[(dims_mean["Media"] >= THRESH_LOW) & (dims_mean["Media"] < THRESH_WARN)]
 
 c1, c2 = st.columns(2)
 with c1:
     st.markdown("**ALERT (media < 50)**")
-    if alert_dim.empty:
-        st.success("Nessuna dimensione sotto 50.")
-    else:
-        st.dataframe(alert_dim, use_container_width=True, hide_index=True)
+    st.dataframe(alert_dim if not alert_dim.empty else pd.DataFrame({"Dimensione":[],"Media":[]}),
+                 use_container_width=True, hide_index=True)
 with c2:
     st.markdown("**WARNING (50–70)**")
-    if warn_dim.empty:
-        st.info("Nessuna dimensione in fascia 50–70.")
-    else:
-        st.dataframe(warn_dim, use_container_width=True, hide_index=True)
-
-st.caption("Palette: rosso (basso) → verde (alto). Barre tutte con bordo nero. Medie/coverage su scala 0–100.")
-
+    st.dataframe(warn_dim if not warn_dim.empty else pd.DataFrame({"Dimensione":[],"Media":[]}),
+                 use_container_width=True, hide_index=True)
