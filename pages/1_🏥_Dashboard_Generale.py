@@ -61,6 +61,10 @@ if raw_df is None:
 # prepare_dataframe restituisce: df_recoded (1..5), df_standardized (0..100), df_dimensions (0..100)
 df_rec, df_std, df_dims = prepare_dataframe(raw_df)
 
+st.write("DEBUG shape competenze:", df_std.columns[4:].shape)
+st.write(df_std.columns[4:].tolist())
+
+
 # Ordine dimensioni ufficiale DPS (stesso ovunque)
 DIMENSIONS_ORDER = [
     "Collaborazione e comunicazione",
