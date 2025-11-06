@@ -1,68 +1,93 @@
 """
-DATA LOADER E PRE-PROCESSING CENTRALE
+DATA LOADER + PRE-PROCESSING CENTRALE
 
-Questo modulo ha UN solo scopo:
-- caricare il dataframe
-- fare il recoding delle competenze (N=1, Pav=2, C=3, A=4, E=5)
-- creare la versione standardizzata 0-100
-- restituire un df pronto per tutte le pagine Streamlit
+- carica dataframe sorgente (app.py lo passa)
+- recoding competenze (N=1, Pav=2, C=3, A=4, E=5)
+- standardizzazione 0-100
+- computazione dimensioni teoriche DPS (media 0-100)
 
 NOTA:
-qui NON mettiamo mai path hardcoded dell'xls reale.
-il path viene passato da app.py (locale) o da variabile d'ambiente.
+nessun path hardcoded.
+nessun nominativo salvato.
 """
 
 import pandas as pd
+from utils.dimension_mapping import DIM_MAP
 
-### 1) mapping recoding centralizzato (unica fonte di verità)
+
+### 1) mapping recoding centralizzato
 RECODE_MAP = {
-    "N": 1,        # Novizio
-    "Pav": 2,      # Principiante Avanzato
-    "C": 3,        # Competenze (intermedio)
-    "A": 4,        # Avanzato
-    "E": 5         # Esperto
+    "N": 1,
+    "Pav": 2,
+    "C": 3,
+    "A": 4,
+    "E": 5
 }
 
 
-### 2) funzione: recoding intero dataframe (solo sulle colonne competenze)
+### 2) recode competenze (solo colonne competenze)
 def recode_competences(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    
-    # assumiamo prime 4 colonne = identificative
-    comp_cols = df.columns[4:]
+    comp_cols = df.columns[4:]  # prime 4 = identità
 
     for col in comp_cols:
         df[col] = (
             df[col].astype(str)
                    .str.strip()
-                   .str.title()      # normalizza casing
+                   .str.title()
                    .map(RECODE_MAP)
-                   .fillna(1)        # SE manca → diventa 1
+                   .fillna(1)    # se non mappa → 1 (Novizio)
         )
-
     return df
 
 
-### 3) standardizzazione 0-100 (semplice lineare → base per PCA / KPI)
+### 3) standardizza 1..5 → 0..100 lineare
 def standardize_0_100(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     comp_cols = df.columns[4:]
-
-    # scala 1..5 → 0..100 lineare
     for col in comp_cols:
         df[col] = ((df[col] - 1) / 4) * 100
-
     return df
 
 
-### 4) master pipeline che useremo ovunque
+### 4) compute dimensioni DPS teoriche
+def compute_dimensions(df_standardized: pd.DataFrame) -> pd.DataFrame:
+    """
+    restituisce dataframe:
+    prime 4 colonne identità
+    + 1 colonna per ogni dimensione DPS
+    """
+
+    comp_cols = df_standardized.columns[4:]
+    dim_dict = {}
+
+    for idx, dim in DIM_MAP.items():
+        if dim is None:
+            continue
+        dim_dict.setdefault(dim, []).append(idx)
+
+    out = df_standardized.iloc[:, :4].copy()
+
+    for dim, indexes in dim_dict.items():
+        cols = [comp_cols[i] for i in indexes]
+        out[dim] = df_standardized[cols].mean(axis=1)
+
+    return out
+
+
+### 5) funzione master unica da usare in tutte le pagine
 def prepare_dataframe(df: pd.DataFrame):
     """
-    ritorna:
-    - df_recoded:  dataframe con valori numerici 1..5
-    - df_standardized: dataframe con valori 0..100
+    ritorna 3 dataframes:
+    df_recoded (1..5)
+    df_standardized (0..100)
+    df_dimensions (macro dimensioni 0..100)
     """
+
     df_recoded = recode_competences(df)
     df_standardized = standardize_0_100(df_recoded)
-    return df_recoded, df_standardized
+    df_dimensions = compute_dimensions(df_standardized)
+
+    return df_recoded, df_standardized, df_dimensions
+
 
