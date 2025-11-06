@@ -26,8 +26,15 @@ def run_pca(df_raw: pd.DataFrame):
     df_recoded, _ = prepare_dataframe(df_raw)
 
     # competenze => dalla quinta colonna in poi
-    comp_cols = df_recoded.columns[4:]
-    X = df_recoded[comp_cols].astype(float).values
+# competenze dalla 5ª colonna
+comp_cols = df_recoded.columns[4:]
+
+# cast a float e IMPUTAZIONE: NaN -> 1 (Novizio)
+df_comp = df_recoded[comp_cols].astype(float).fillna(1.0)
+
+# matrice per PCA
+X = df_comp.values
+
 
     # standard scaler z score
     scaler = StandardScaler()
