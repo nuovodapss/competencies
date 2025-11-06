@@ -2,3 +2,4 @@ streamlit
 pandas
 altair
 scikit-learn>=1.5.0
+factor-analyzer
