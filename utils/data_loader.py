@@ -16,6 +16,7 @@ from utils.dimension_mapping import DIM_MAP
 
 ### 1) mapping recoding centralizzato
 RECODE_MAP = {
+    "NA": 0,
     "N": 1,
     "Pav": 2,
     "C": 3,
@@ -35,7 +36,7 @@ def recode_competences(df: pd.DataFrame) -> pd.DataFrame:
                    .str.strip()
                    .str.title()
                    .map(RECODE_MAP)
-                   .fillna(1)    # se non mappa → 1 (Novizio)
+                   .fillna(0)    # se non mappa → 0 (NA)
         )
     return df
 
@@ -45,7 +46,7 @@ def standardize_0_100(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     comp_cols = df.columns[4:]
     for col in comp_cols:
-        df[col] = ((df[col] - 1) / 4) * 100
+        df[col] = ((df[col] - 1) / 5) * 100
     return df
 
 
@@ -78,7 +79,7 @@ def compute_dimensions(df_standardized: pd.DataFrame) -> pd.DataFrame:
 def prepare_dataframe(df: pd.DataFrame):
     """
     ritorna 3 dataframes:
-    df_recoded (1..5)
+    df_recoded (0..5)
     df_standardized (0..100)
     df_dimensions (macro dimensioni 0..100)
     """
