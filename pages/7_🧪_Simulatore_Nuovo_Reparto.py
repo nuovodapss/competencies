@@ -1,19 +1,15 @@
-# --------------------------------------------------------------
-# 7_🧪_Simulatore_Nuovo_Reparto.py
-# Scenario Planner apertura nuovo reparto (versione ridotta a sole dimensioni DPS)
-#
-# RIMOSSE le competenze singole → l’algoritmo ottimizza
-# sulle 8 dimensioni teoriche DPS direttamente.
-#
-# OUTPUT:
-# 1) KPI Gain / Loss / Score
-# 2) Grafico IMPATTO per reparto (Pre vs Post) — Barre affiancate
-# 3) Cluster mix Pre / Post / Nuovo reparto (Stacked 100%)
-# 4) Analisi dimensioni DPS Pre/Post/Nuovo reparto → Barre affiancate
-# 5) Tabella infermieri selezionati
-# --------------------------------------------------------------
+# ================================================================
+# 7_🧪 Simulatore Nuovo Reparto — Versione completa EPICA 🔥
+# ================================================================
+# ⚙️ Include:
+#   ✔ Ottimizzazione genetica (GA)
+#   ✔ Pannello tuning evolutivo completo
+#   ✔ Barre affiancate con xOffset (PRE / POST / NUOVO)
+#   ✔ Analisi DPS e reparti con confronto immediato
+#   ✔ Cluster Mix 100%
+# ================================================================
 
-import os
+import os, random
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -22,14 +18,22 @@ import altair as alt
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-# --------------------------------------------------------------
-# CONFIG UI
-# --------------------------------------------------------------
-st.set_page_config(page_title="🧪 Simulatore Nuovo Reparto", page_icon="🧪", layout="wide")
-st.title("🧪 Simulatore apertura Nuovo Reparto — Scenario Planner")
+# ------------------------------------------------------
+# UI CONFIG
+# ------------------------------------------------------
+st.set_page_config(page_title="🧪 Nuovo Reparto — Evolution Planner", page_icon="🧬", layout="wide")
+st.title("🧪 Simulatore Apertura Nuovo Reparto — *Genetic Evolution Engine*")
 
-st.caption("Versione ottimizzata sulle **dimensioni DPS**, senza selezione singole competenze.")
+st.markdown("""
+Seleziona i reparti di origine e il modello evolutivo cercherà un gruppo ottimale di infermieri
+che massimizza la **competenza media DPS** nel nuovo reparto e minimizza la **Loss nei reparti di origine**.
 
+### 🔥 Ora con Algoritmo Genetico Evolutivo (GA)
+""")
+
+# ------------------------------------------------------
+# Costanti
+# ------------------------------------------------------
 DIMENSIONS_ORDER = [
     "Collaborazione e comunicazione",
     "Etica, Equità e Advocacy",
@@ -42,195 +46,217 @@ DIMENSIONS_ORDER = [
 ]
 
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
-COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#ffffbf", "#1a9641"])
 
-# --------------------------------------------------------------
-# CARICAMENTO DATI
-# --------------------------------------------------------------
+# ------------------------------------------------------
+# Caricamento dati
+# ------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 🔌 Sorgente dati")
-    uploaded = st.file_uploader("Carica Excel", type=["xlsx"])
-    excel_env = os.getenv("EXCEL_PATH", "").strip()
+    st.header("📁 Sorgente dati")
+    up = st.file_uploader("Carica Excel", type=["xlsx"])
+    env = os.getenv("EXCEL_PATH", "").strip()
 
-if excel_env:
-    raw_df = pd.read_excel(excel_env)
+if env:
+    df = pd.read_excel(env)
+elif up:
+    df = pd.read_excel(up)
 else:
-    raw_df = pd.read_excel(uploaded) if uploaded else None
-
-if raw_df is None:
-    st.warning("Carica un file o imposta EXCEL_PATH.")
+    st.warning("Carica un file Excel o imposta EXCEL_PATH")
     st.stop()
 
-df_rec, df_std, df_dims = prepare_dataframe(raw_df.copy())
+df_rec, df_std, df_dims = prepare_dataframe(df.copy())
 
-strutture = sorted(df_dims["Struttura"].unique())
+structures = sorted(df_dims["Struttura"].dropna().unique())
 
-# --------------------------------------------------------------
-# SIDEBAR PARAMETRI SCENARIO
-# --------------------------------------------------------------
+# ------------------------------------------------------
+# 🔥 SIDEBAR — parametri scenario
+# ------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 🎯 Parametri scenario")
+    st.header("🎯 Parametri Scenario")
 
-    strutture_sel = st.multiselect("Reparti origine", strutture, default=strutture)
-
-    dims_sel = st.multiselect(
-        "Dimensioni DPS da considerare",
-        DIMENSIONS_ORDER,
-        default=DIMENSIONS_ORDER
-    )
+    strutture_sel = st.multiselect("Reparti origine", structures, default=structures)
+    dims_sel = st.multiselect("Dimensioni DPS", DIMENSIONS_ORDER, default=DIMENSIONS_ORDER)
 
     pool = df_dims[df_dims["Struttura"].isin(strutture_sel)]
-    n_pool = len(pool)
+    NPOOL = len(pool)
 
-    n_select = st.slider("Infermieri da spostare", 1, max(1, n_pool), min(5, n_pool))
-    lambda_loss = st.slider("Peso Loss (λ)", 0.0, 2.0, 1.0, 0.1)
+    n_select = st.slider("Infermieri da spostare", 1, max(1,NPOOL), 5)
+    lambda_loss = st.slider("Peso Loss λ", 0.0, 3.0, 1.0, 0.1)
 
-    run = st.button("Calcola scenario", type="primary")
+    st.subheader("🧬 Parametri Algoritmo Genetico")
+    POP_SIZE      = st.slider("Population Size", 10, 150, 50, 5)
+    GENERATIONS   = st.slider("Generazioni GA", 10, 300, 80, 5)
+    MUT_RATE      = st.slider("Mutation Rate", 0.05, 1.0, 0.25, 0.05)
+    ELITISM       = st.slider("Elitismo %", 0.05, 0.40, 0.20, 0.05)
+
+    run = st.button("🚀 AVVIA EVOLUZIONE GENETICA")
 
 if not run:
-    st.info("Imposta i parametri e premi **Calcola scenario**")
+    st.info("Configura lo scenario e premi **AVVIA EVOLUZIONE GENETICA**")
     st.stop()
 
-# ==============================================================
-# 🔥 ALGORITMO GREEDY (solo sulle DIMENSIONI)
-# ==============================================================
 
+# ------------------------------------------------------
+# 🔥 GA – Funzione Fitness
+# ------------------------------------------------------
 baseline_global = pool[dims_sel].mean().mean()
-selected = set()
-remaining = set(pool["ID"])
 
-def score(ids):
-    if not ids:
-        return {"gain": 0, "loss": 0, "score": 0}
-
-    sel = pool[pool["ID"].isin(ids)]
-    rem = pool[pool["ID"].isin(remaining - ids)]
+def fitness(ids:set):
+    sel = pool[pool.ID.isin(ids)]
+    rem = pool[~pool.ID.isin(ids)]
 
     gain = sel[dims_sel].mean().mean()
-    loss = max(0, baseline_global - (rem[dims_sel].mean().mean() if len(rem)>0 else 0))
-    return {"gain": gain, "loss": loss, "score": gain - lambda_loss * loss}
+    loss = max(0, baseline_global - rem[dims_sel].mean().mean()) if len(rem)>0 else baseline_global
 
-best_score = {"gain":0,"loss":0,"score":-999}
+    return gain - lambda_loss*loss, gain, loss
 
-for _ in range(n_select):
-    best=None
-    for i in remaining - selected:
-        trial = score(selected | {i})
-        if trial["score"]>best_score["score"]:
-            best, best_score = i, trial
-    selected.add(best)
 
-st.success("Scenario calcolato ✔️")
+# ------------------------------------------------------
+# 🧬 GENERATE INITIAL POPULATION
+# ------------------------------------------------------
+IDs = list(pool.ID.unique())
 
-# ==============================================================
-# 🧾 KPI RISULTATO
-# ==============================================================
+population = [
+    set(random.sample(IDs, n_select))
+    for _ in range(POP_SIZE)
+]
 
-st.markdown("## 📊 KPI Risultato")
-c1,c2,c3,c4 = st.columns(4)
-c1.metric("Gain nuovo reparto", f"{best_score['gain']:.1f}")
-c2.metric("Loss reparti origine", f"{best_score['loss']:.1f}")
-c3.metric("Score finale", f"{best_score['score']:.2f}")
-c4.metric("Infermieri spostati", len(selected))
+with st.spinner("🧬 Evoluzione genetica in corso..."):
 
-# ===========================
-# 1) IMPATTO PER REPARTO — BARRE AFFIANCATE
-# ===========================
+    for gen in range(GENERATIONS):
 
-st.markdown("## 🔄 Impatto Reparti (PRE vs POST)")
+        ranked = sorted(population, key=lambda s: fitness(s)[0], reverse=True)
+
+        # Elitismo
+        new_pop = ranked[: int(POP_SIZE*ELITISM)]
+
+        # Riproduzione
+        while len(new_pop) < POP_SIZE:
+
+            # selezione genitori tra migliori
+            p1, p2 = random.sample(ranked[:20],2)
+            child = set(random.sample(list(p1|p2), n_select))
+
+            # mutazione
+            if random.random() < MUT_RATE:
+                out = random.choice(list(child))
+                inn = random.choice([x for x in IDs if x not in child])
+                child.remove(out)
+                child.add(inn)
+
+            new_pop.append(child)
+
+        population = new_pop
+
+best = max(population, key=lambda s: fitness(s)[0])
+score_final, gain_final, loss_final = fitness(best)
+
+st.success("⚡ Evoluzione completata — soluzione trovata!")
+
+
+# ================================================================
+# 📊 KPI RISULTATO
+# ================================================================
+st.subheader("📊 KPI Scenario")
+
+k1,k2,k3,k4 = st.columns(4)
+k1.metric("GAIN 🔼", f"{gain_final:.1f}")
+k2.metric("LOSS 🔻", f"{loss_final:.1f}")
+k3.metric("SCORE", f"{score_final:.3f}")
+k4.metric("Infermieri selezionati", len(best))
+
+
+# ================================================================
+# 📌 GRAFICO 1 — IMPATTO PER REPARTO — BARRE AFFIANCATE PERFETTE
+# ================================================================
+st.subheader("🏥 Impatto per Reparto (Pre vs Post)")
 
 pre = pool.groupby("Struttura")[dims_sel].mean().mean(axis=1)
-post = pool[~pool["ID"].isin(selected)].groupby("Struttura")[dims_sel].mean().mean(axis=1)
+post = pool[~pool.ID.isin(best)].groupby("Struttura")[dims_sel].mean().mean(axis=1)
 
-impact = pd.DataFrame({"Reparto":pre.index,"Pre":pre.values,"Post":post.values})
-impact_long = impact.melt("Reparto",var_name="Stato",value_name="Score")
+df_imp = pd.DataFrame({"Reparto":pre.index,"Pre":pre.values,"Post":post.values})
+long = df_imp.melt("Reparto", var_name="Scenario", value_name="Score")
 
 chart1 = (
-    alt.Chart(impact_long)
-    .mark_bar(**BAR_BORDER)
+    alt.Chart(long)
+    .mark_bar(stroke="black",strokeWidth=1)
     .encode(
-        y=alt.Y("Reparto:N", sort=impact.Reparto.tolist()),
-        x=alt.X("Score:Q", title="Media dimensioni (0–100)"),
-        color=alt.Color("Stato:N"),
-        tooltip=["Reparto","Stato","Score"]
+        y=alt.Y("Reparto:N", sort=df_imp.Reparto.tolist()),
+        x=alt.X("Score:Q",scale=alt.Scale(domain=[0,100])),
+        color=alt.Color("Scenario:N"),
+        xOffset="Scenario:N",
+        tooltip=["Reparto","Scenario","Score"]
     )
-    .properties(height=350)
+    .properties(height=420)
 )
-
 st.altair_chart(chart1,use_container_width=True)
 
-# ===========================
-# 2) DPS PRE/POST/NUOVO — BARRE AFFIANCATE
-# ===========================
 
-st.markdown("## 🧩 Confronto dimensioni DPS (Pre / Post / Nuovo reparto)")
+# ================================================================
+# 📌 GRAFICO 2 — DPS Pre/Post/Nuovo — SIDE-BY-SIDE CORRETTO
+# ================================================================
+st.subheader("🧩 Confronto Dimensioni DPS (Pre / Post / Nuovo)")
 
-pre_d = pool[dims_sel].mean()
-post_d = pool[~pool["ID"].isin(selected)][dims_sel].mean()
-new_d = pool[pool["ID"].isin(selected)][dims_sel].mean()
+pre_d  = pool[dims_sel].mean()
+post_d = pool[~pool.ID.isin(best)][dims_sel].mean()
+new_d  = pool[pool.ID.isin(best)][dims_sel].mean()
 
-bar = pd.DataFrame({
-    "Dimensione": dims_sel,
-    "Pre": pre_d.values,
-    "Post": post_d.values,
-    "Nuovo": new_d.values
-})
-
-bar_long = bar.melt("Dimensione", var_name="Scenario", value_name="Score")
+df_dps = pd.DataFrame({"Dimensione":dims_sel,"Pre":pre_d,"Post":post_d,"Nuovo":new_d})
+long_d = df_dps.melt("Dimensione",var_name="Scenario",value_name="Score")
 
 chart2 = (
-    alt.Chart(bar_long)
-    .mark_bar(**BAR_BORDER)
+    alt.Chart(long_d)
+    .mark_bar(stroke="black",strokeWidth=1)
     .encode(
-        x=alt.X("Score:Q", title="Media (0–100)", scale=alt.Scale(domain=[0,100])),
-        y=alt.Y("Dimensione:N", sort=dims_sel),
-        color=alt.Color("Scenario:N"),
+        y=alt.Y("Dimensione:N",sort=dims_sel),
+        x=alt.X("Score:Q",scale=alt.Scale(domain=[0,100])),
+        color="Scenario:N",
+        xOffset="Scenario:N",      # 🔥 Barre affiancate REALI
         tooltip=["Dimensione","Scenario","Score"]
     )
-    .properties(height=350)
+    .properties(height=420)
 )
-
 st.altair_chart(chart2,use_container_width=True)
 
-# ===========================
-# 3) CLUSTER MIX
-# ===========================
 
-st.markdown("## 🧬 Cluster mix Pre/Post/Nuovo")
+# ================================================================
+# 📌 CLUSTER MIX 100%
+# ================================================================
+st.subheader("🧬 Cluster Mix (Pre / Post / Nuovo)")
 
 cl = run_clustering(df_dims.copy(), DIMENSIONS_ORDER)
-df_dims["Cluster"]=cl["labels"]
+df_dims["Cluster"] = cl["labels"]
 
-mix = lambda ids,label: (df_dims[df_dims.ID.isin(ids)].Cluster.value_counts(normalize=True)*100)\
-            .rename("Perc").reset_index().rename(columns={"index":"Cluster"}).assign(Scenario=label)
+def mix(ids,label):
+    return (df_dims[df_dims.ID.isin(ids)].Cluster.value_counts(normalize=True)*100)\
+           .rename("Perc").reset_index().rename(columns={"index":"Cluster"})\
+           .assign(Scenario=label)
 
 mix_df = pd.concat([
     mix(set(pool.ID),"Origine Pre"),
-    mix(set(pool.ID)-selected,"Origine Post"),
-    mix(selected,"Nuovo reparto")
+    mix(set(pool.ID)-best,"Origine Post"),
+    mix(best,"Nuovo reparto")
 ])
 
-chart3 = (
+chart3=(
     alt.Chart(mix_df)
     .mark_bar(stroke="black",strokeWidth=1)
     .encode(
-        x=alt.X("Perc:Q",stack="normalize",title="Composizione %"),
-        y=alt.Y("Scenario:N",title=None),
-        color=alt.Color("Cluster:N",legend=None),
+        x=alt.X("Perc:Q",stack="normalize"),
+        y="Scenario:N",
+        color="Cluster:N",
         tooltip=["Scenario","Cluster","Perc"]
-    ).properties(height=150)
+    ).properties(height=180)
 )
-
 st.altair_chart(chart3,use_container_width=True)
 
-# ===========================
-# 4) DETTAGLIO INFERMIERI SELEZIONATI
-# ===========================
 
-st.markdown("## 🧑‍⚕️ Infermieri Assegnati")
+# ================================================================
+# 📌 TAB DETTAGLIO INFERMIERI
+# ================================================================
+st.subheader("👩‍⚕️👨‍⚕️ Infermieri Selezionati (Nuovo reparto)")
 
-out= df_dims[df_dims.ID.isin(selected)][["ID","Nome","Cognome","Struttura"]+dims_sel]\
-      .assign(Media=lambda d:d[dims_sel].mean(axis=1).round(1))
+sel = df_dims[df_dims.ID.isin(best)]
+sel["Media DPS"] = sel[dims_sel].mean(axis=1).round(1)
 
-st.dataframe(out.sort_values("Media",ascending=False),use_container_width=True)
+st.dataframe(sel[["ID","Nome","Cognome","Struttura","Media DPS"]+dims_sel].sort_values("Media DPS",ascending=False))
 
