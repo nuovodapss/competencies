@@ -14,10 +14,10 @@ from utils.model_cluster import run_clustering
 
 st.set_page_config(page_title="Nuovo Reparto — Pareto",
                    page_icon="🧠",layout="wide")
-st.title("Simulatore Apertura Nuovo Reparto — Pareto MonteCarlo")
+st.title("🧬 Simulatore Apertura Nuovo Reparto — Pareto MonteCarlo (DPS Only)")
 
 # =============================================================
-# LOAD DATA
+# CARICAMENTO DATI
 # =============================================================
 fx=st.sidebar.file_uploader("Carica dataset XLSX",type=["xlsx"])
 env=os.getenv("EXCEL_PATH","")
@@ -26,10 +26,21 @@ if env: df=pd.read_excel(env)
 elif fx: df=pd.read_excel(fx)
 else: st.stop()
 
-df_rec,df_std,df_dims=prepare_dataframe(df.copy())
-structures=sorted(df_dims.Struttura.unique())
-dims=list(df_std.columns[4:])
+df_rec,df_std,df_dims=prepare_dataframe(df.copy())  # df_dims contiene già DPS aggregati
 
+structures=sorted(df_dims.Struttura.unique())
+
+# === USIAMO SOLO LE 8 DPS CORRETTE ===
+DIMENSIONS = [
+    "Collaborazione e comunicazione",
+    "Etica, Equità e Advocacy",
+    "Evidence Based Practice (EBP)",
+    "Leadership e cultura assistenziale",
+    "Educazione",
+    "Presa in carico e pianificazione dell'assistenza",
+    "Sicurezza e qualità delle cure",
+    "Sviluppo professionale"
+]
 
 # =============================================================
 # PARAMETRI
@@ -43,102 +54,93 @@ N=len(pool)
 n_sel = st.sidebar.slider("N infermieri da spostare",1,N,8)
 ITER  = st.sidebar.slider("Iterazioni MonteCarlo",300,20000,6000,200)
 
-go=st.sidebar.button("Genera Pareto")
+go=st.sidebar.button("🚀 Genera Pareto")
 if not go: st.stop()
 
-baseline = pool[dims].mean().mean()
+baseline = pool[DIMENSIONS].mean().mean()
 IDs=list(pool.ID.unique())
 solutions=[]
 
-pr=st.progress(0)
+p=st.progress(0)
 for i in range(ITER):
     k=max(1,min(N,int(random.uniform(.7,1.3)*n_sel)))
-    pick=set(random.sample(IDs,k))
-    sel=pool[pool.ID.isin(pick)]
-    rem=pool[~pool.ID.isin(pick)]
-    gain=sel[dims].mean().mean()
-    loss=max(0,baseline-rem[dims].mean().mean()) if len(rem)>0 else baseline
-    solutions.append((gain,loss,pick))
-    pr.progress(i/ITER)
+    sub=set(random.sample(IDs,k))
+    sel=pool[pool.ID.isin(sub)]
+    rem=pool[~pool.ID.isin(sub)]
+    gain=sel[DIMENSIONS].mean().mean()
+    loss=max(0,baseline-rem[DIMENSIONS].mean().mean()) if len(rem)>0 else baseline
+    solutions.append((gain,loss,sub))
+    p.progress(i/ITER)
 
 
 # =============================================================
-# PARETO FILTER
+# PARETO
 # =============================================================
 def dominated(a,b):
     return b[0]>=a[0] and b[1]<=a[1] and (b[0]>a[0] or b[1]<a[1])
+
 pareto=[s for s in solutions if not any(dominated(s,p) for p in solutions if p!=s)]
 dfp=pd.DataFrame([{"Gain":g,"Loss":l,"IDs":ids} for g,l,ids in pareto])
 
 
 # =============================================================
-# TOP 3 SCENARI (stabili)
+# TOP 3 SCENARI STABILI
 # =============================================================
-loss0=[p for p in pareto if p[1]==0]
-best_gain=max(pareto,key=lambda x:x[0])
-best_bal = sorted(pareto,key=lambda x:abs(x[0]-baseline))[0]
-list_final=[best_gain,best_bal]+loss0[:1]
-list_final=list(dict.fromkeys(list_final))[:3]
+gain_best=max(pareto,key=lambda x:x[0])
+bal_best=sorted(pareto,key=lambda x:abs(x[0]-baseline))[0]
+loss0=[p for p in pareto if p[1]==0][:1]
 
-lab=[]
-for p in list_final:
-    if p==best_gain: lab.append("Massimo Gain")
-    elif p==best_bal: lab.append("Equilibrato")
-    else: lab.append("Loss = 0 (ideale)")
+TOP=[gain_best,bal_best]+loss0
+TOP=list(dict.fromkeys(TOP))[:3]  # rimuove duplicati, massimo 3
+
+LABELS=[]
+for p in TOP:
+    if p==gain_best: LABELS.append("🚀 Massimo Gain")
+    elif p==bal_best: LABELS.append("⚖ Equilibrato")
+    else: LABELS.append("🟢 Loss=0 ideale")
 
 # =============================================================
-# SELECTOR — nessuno slider sugli scenari grandi
+# SCELTA SCENARIO (NO SLIDER BUGGATI) → solo radio button sicuro
 # =============================================================
-st.subheader("Scenari Pareto selezionabili (TOP 3)")
-idx=st.radio("Seleziona scenario",range(len(list_final)),format_func=lambda i:lab[i])
+st.header("🎯 Top scenari Pareto selezionabili")
+sel=st.radio("Scegli scenario",range(len(TOP)),format_func=lambda i:LABELS[i])
 
-gain_final,loss_final,chosen=list_final[idx]
+gain_final,loss_final,chosen=TOP[sel]
 st.success(f"Scenario attivo → Gain={gain_final:.1f} | Loss={loss_final:.1f} | Team={len(chosen)}")
 
 
 # =============================================================
-# SCATTER BIG + MINIMAP
+# SCATTER + MINIMAPPA
 # =============================================================
 st.subheader("📈 Pareto Frontier")
 
-chart_big=(
-    alt.Chart(dfp).mark_circle(size=200,stroke="black")
-    .encode(x="Gain:Q",y="Loss:Q",tooltip=["Gain","Loss"])
-)
-st.altair_chart(chart_big,use_container_width=True)
+big=alt.Chart(dfp).mark_circle(size=200,stroke="black").encode(x="Gain",y="Loss")
+st.altair_chart(big,use_container_width=True)
 
-st.caption("🔍 Minimappa rapida (zoom mentale)")
-
-chart_small=(
-    alt.Chart(dfp).mark_circle(size=60,strokeWidth=1,opacity=.5)
-    .encode(x="Gain:Q",y="Loss:Q")
-    .properties(height=160)
-)
-st.altair_chart(chart_small,use_container_width=True)
+st.caption("🔍 Mini mappa pareto")
+mini=alt.Chart(dfp).mark_circle(size=60,opacity=.4).encode(x="Gain",y="Loss").properties(height=150)
+st.altair_chart(mini,use_container_width=True)
 
 
 # =============================================================
-# DPS — UNA SOTTO L'ALTRA
+# DPS UNA SOTTO L’ALTRA ✔
 # =============================================================
 st.header("🧩 DPS Pre/Post/Nuovo")
 
-pre= pool[dims].mean()
-post=pool[~pool.ID.isin(chosen)][dims].mean()
-new =pool[pool.ID.isin(chosen)][dims].mean()
+pre= pool[DIMENSIONS].mean()
+post=pool[~pool.ID.isin(chosen)][DIMENSIONS].mean()
+new =pool[pool.ID.isin(chosen)][DIMENSIONS].mean()
 
-dfv=pd.DataFrame({"Dimensione":dims,"Pre":pre,"Post":post,"Nuovo":new})
-L=dfv.melt("Dimensione",var_name="Scenario",value_name="Score")
+df_b=pd.DataFrame({"Dimensione":DIMENSIONS,"Pre":pre,"Post":post,"Nuovo":new})
+long=df_b.melt("Dimensione",var_name="Scen",value_name="Score")
 
 bars=(
-    alt.Chart(L)
+    alt.Chart(long)
     .mark_bar(stroke="black")
-    .encode(
-        y=alt.Y("Dimensione:N",sort=dims),
-        x=alt.X("Score:Q",scale=alt.Scale(domain=[0,100])),
-        color="Scenario",
-        xOffset="Scenario"
-    )
-    .properties(height=45*len(dims))   # ← finalmente UNA sotto l’altra
+    .encode(y=alt.Y("Dimensione:N",sort=DIMENSIONS),
+            x=alt.X("Score:Q",scale=alt.Scale(domain=[0,100])),
+            color="Scen",xOffset="Scen")
+    .properties(height=45*len(DIMENSIONS))
 )
 st.altair_chart(bars,use_container_width=True)
 
@@ -148,38 +150,36 @@ st.altair_chart(bars,use_container_width=True)
 # =============================================================
 st.header("🧬 Cluster Mix")
 
-cluster=run_clustering(df_dims.copy(),dims)
-df_dims["Cluster"]=cluster["labels"]
+cl=run_clustering(df_dims.copy(),DIMENSIONS)
+df_dims["Cluster"]=cl["labels"]
 
-def mix(ids,name):
+def mix(ids,lab):
     return (df_dims[df_dims.ID.isin(ids)].Cluster.value_counts(normalize=True)*100)\
-        .rename("Perc").reset_index().assign(Source=name)
+            .rename("Perc").reset_index().assign(Source=lab)
 
 mixdf=pd.concat([
-    mix(set(pool.ID),"Origine PRE"),
-    mix(set(pool.ID)-chosen,"Origine POST"),
-    mix(chosen,"Nuovo reparto")
+    mix(set(pool.ID),"Origine Pre"),
+    mix(set(pool.ID)-chosen,"Origine Post"),
+    mix(chosen,"Nuovo Reparto")
 ])
 
-mixplot=(
-    alt.Chart(mixdf).mark_bar(stroke="black")
-    .encode(
-        x=alt.X("Perc:Q",stack="normalize"),
-        y="Source:N",
-        color="Cluster:N"
-    ).properties(height=180)
+st.altair_chart(
+    alt.Chart(mixdf).mark_bar(stroke="black").encode(
+        x=alt.X("Perc:Q",stack="normalize"),y="Source",color="Cluster"
+    ).properties(height=180),
+    use_container_width=True
 )
-st.altair_chart(mixplot,use_container_width=True)
 
 
 # =============================================================
 # TEAM
 # =============================================================
-st.header("👩‍⚕️ Infermieri selezionati")
+st.header("👩‍⚕️ Team Selezionato")
 
-T=df_dims[df_dims.ID.isin(chosen)].copy()
-T["Media"]=T[dims].mean(axis=1).round(1)
-st.dataframe(T.sort_values("Media",ascending=False),use_container_width=True)
+T=df_dims[df_dims.ID.isin(chosen)]
+T["DPS"]=T[DIMENSIONS].mean(axis=1).round(1)
+st.dataframe(T.sort_values("DPS",ascending=False),use_container_width=True)
+
 
 
 
