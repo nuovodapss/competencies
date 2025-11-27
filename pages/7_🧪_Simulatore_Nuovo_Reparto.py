@@ -86,18 +86,41 @@ dfp=pd.DataFrame([{"Gain":g,"Loss":l,"IDs":ids} for g,l,ids in pareto])
 # =============================================================
 # TOP 3 SCENARI STABILI
 # =============================================================
-gain_best=max(pareto,key=lambda x:x[0])
-bal_best=sorted(pareto,key=lambda x:abs(x[0]-baseline))[0]
-loss0=[p for p in pareto if p[1]==0][:1]
+# =============================================================
+# TOP 3 SCENARI (stabili, no slider, no crash)
+# =============================================================
 
-TOP=[gain_best,bal_best]+loss0
-TOP=list(dict.fromkeys(TOP))[:3]  # rimuove duplicati, massimo 3
+# 🔐 Converto i set in frozenset → rendono la tupla hashabile
+def freeze(sol):
+    return (sol[0], sol[1], frozenset(sol[2]))   # gain, loss, ids congelati
 
-LABELS=[]
-for p in TOP:
-    if p==gain_best: LABELS.append("🚀 Massimo Gain")
-    elif p==bal_best: LABELS.append("⚖ Equilibrato")
-    else: LABELS.append("🟢 Loss=0 ideale")
+# Scenari principali
+gain_best = freeze(max(pareto, key=lambda x: x[0]))                     # massimo gain globale
+bal_best  = freeze(sorted(pareto, key=lambda x: abs(x[0]-baseline))[0]) # migliore equilibrio
+loss0     = [freeze(p) for p in pareto if p[1] == 0][:1]                # scenari con loss zero (se esistono)
+
+# Costruzione TOP 3 senza duplicati
+TOP_raw = [gain_best, bal_best] + loss0            # può essere 2 o 3 elementi
+TOP = list(dict.fromkeys(TOP_raw))[:3]             # dedup + limite massimo 3
+
+# Etichette intelligenti
+LABELS = []
+for gain,loss,ids in TOP:
+    if (gain,loss,ids) == gain_best: LABELS.append("🚀 Massimo Gain")
+    elif (gain,loss,ids) == bal_best: LABELS.append("⚖ Equilibrato")
+    else: LABELS.append("🟢 Loss = 0 (ideale)")
+
+# =============================================================
+# SCELTA SCENARIO — niente slider fragile → solo radio stabile
+# =============================================================
+st.header("🎯 Scenari Pareto Selezionabili")
+scelta = st.radio("Scegli uno scenario", range(len(TOP)), format_func=lambda i: LABELS[i])
+
+gain_final, loss_final, ids_frozen = TOP[scelta]
+chosen = set(ids_frozen)  # riconverto frozenset → set normale
+
+st.success(f"Scenario attivo → Gain {gain_final:.1f} | Loss {loss_final:.1f} | Team = {len(chosen)}")
+
 
 # =============================================================
 # SCELTA SCENARIO (NO SLIDER BUGGATI) → solo radio button sicuro
