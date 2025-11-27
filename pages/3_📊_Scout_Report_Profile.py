@@ -201,7 +201,7 @@ st.altair_chart(pct_chart, use_container_width=True)
 # ----- (4) Tabella singole competenze: livello + score + percentile globale -----
 st.markdown("### Dettaglio competenze (livello, score 0–100, percentile globale)")
 # mapping livello inverso
-REV_LEVEL_MAP = {1: "N", 2: "Pav", 3: "C", 4: "A", 5: "E"}
+REV_LEVEL_MAP = {0: "NA", 1: "N", 2: "Pav", 3: "C", 4: "A", 5: "E"}
 comp_cols = df_std.columns[4:]
 
 # percentili GLOBALI per ogni competenza (sul df_std globale)
