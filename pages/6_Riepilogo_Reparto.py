@@ -18,8 +18,8 @@ import altair as alt
 
 from utils.data_loader import prepare_dataframe
 
-st.set_page_config(page_title="📄 Riepilogo Stampabile", page_icon="📄", layout="wide")
-st.title("📄 Riepilogo Stampabile — Report di Reparto")
+st.set_page_config(page_title="Riepilogo Stampabile", page_icon="", layout="wide")
+st.title("Riepilogo Stampabile — Report di Reparto")
 
 # ----- Costanti -----
 DIMENSIONS_ORDER = [
@@ -58,7 +58,7 @@ with st.sidebar:
     struttura_sel = st.selectbox("Seleziona Struttura", strutture)
 
 if not struttura_sel:
-    st.warning("⚠️ Seleziona una struttura per generare il riepilogo.")
+    st.warning(" Seleziona una struttura per generare il riepilogo.")
     st.stop()
 
 df_view = df_dims[df_dims["Struttura"].astype(str) == struttura_sel].copy()
@@ -66,7 +66,7 @@ if df_view.empty:
     st.error("Nessun dato disponibile per la struttura selezionata.")
     st.stop()
 
-st.markdown(f"### 🏥 Struttura: **{struttura_sel}**")
+st.markdown(f"###  Struttura: **{struttura_sel}**")
 
 # =========================================================
 # 1) Media per Dimensione DPS (0–100)
@@ -129,7 +129,7 @@ st.dataframe(styled, use_container_width=True, hide_index=True)
 # =========================================================
 # 3) Mini KPI riepilogo sotto tabella
 # =========================================================
-st.markdown("#### 📊 KPI riepilogativi del reparto")
+st.markdown("#### KPI riepilogativi del reparto")
 
 kpi_cols = st.columns(4)
 mean_score = dims_mean["Media"].mean()
@@ -146,4 +146,3 @@ with kpi_cols[2]:
 with kpi_cols[3]:
     st.metric("Dimensioni <50 (critiche)", low_perf)
 
-st.caption("Tutti i punteggi sono standardizzati su scala 0–100.")
