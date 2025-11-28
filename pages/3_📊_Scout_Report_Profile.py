@@ -1,5 +1,5 @@
 # --------------------------------------------------------------
-# 3_📊_Scout_Report_Profile.py
+# 3_Scout_Report_Profile.py
 # Scout Report + Profile Lookup + Best per Profile (+ 3D UMAP)
 #
 # Contenuti:
