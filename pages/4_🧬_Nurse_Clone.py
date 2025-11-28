@@ -168,7 +168,7 @@ st.dataframe(
 )
 
 # Grafico barre TOP N (palette Lombardia)
-TOP_N = st.slider("Mostra TOP N (grafico)", min_value=5, max_value=min(50, len(ranking)), value=min(20, len(ranking)), step=1)
+TOP_N = st.slider("Mostra TOP N (grafico)", min_value=5, max_value=min(15, len(ranking)), value=min(5, len(ranking)), step=1)
 bars_df = ranking.head(TOP_N).copy()
 bars_df["Etichetta"] = bars_df["Cognome"].astype(str) + " " + bars_df["Nome"].astype(str) + " (" + bars_df["Struttura"].astype(str) + ")"
 
