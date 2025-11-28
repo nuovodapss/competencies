@@ -173,15 +173,6 @@ with c2:
     st.metric("Min DPS", f"{min_dps:.1f}")
     st.metric("Max DPS", f"{max_dps:.1f}")
 
-with c3:
-    st.markdown("**Nota**")
-    st.write(
-        "I punteggi sono su scala 0–100, derivata da livello 0–5 delle singole "
-        "competenze (0 = NA, 1 = N, 2 = Pav, 3 = C, 4 = A, 5 = E)."
-    )
-
-st.markdown("---")
-
 # -------------------- 2) Radar 8 dimensioni DPS --------------------
 st.markdown("## Radar dimensioni della Competenza")
 
@@ -315,11 +306,6 @@ st.dataframe(
     comp_df,
     hide_index=True,
     use_container_width=True,
-)
-
-st.caption(
-    "Livello competenza: 0=NA, 1=N, 2=Pav, 3=C, 4=A, 5=E (qui mostrato solo come etichetta). "
-    "I dettagli numerici 0–5 e 0–100 sono utilizzati internamente ma non visualizzati."
 )
 
 
