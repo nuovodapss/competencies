@@ -7,8 +7,9 @@
 #  B) Medie di reparto per dimensione (sample filtrato)
 #  C) KPI avanzati:
 #     1) Boxplot distribuzione Ospedale e Sample filtrato (separati)
-#     2) Percentili globali della media del sample filtrato
-#     3) Cluster mix (GMM) globale e locale
+#     2) Percentili globali della media del sample filtrato (solo grafico)
+#     3) Cluster mix (GMM, BIC) — Pie + barre 100% stacked
+#     4) Coverage dimensioni & Alert
 #
 # Note:
 #  - Usa data_loader.prepare_dataframe → df_recoded, df_std, df_dims
@@ -22,6 +23,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import altair as alt
+import plotly.express as px
 
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
@@ -45,7 +47,10 @@ DIMENSIONS_ORDER = [
 
 COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
-BOX_COLOR = "#7b8f2a"  # verde Lombardia pieno per boxplot
+BOX_COLOR = "#7b8f2a"  # verde Lombardia per boxplot
+
+THRESH_LOW = 50
+THRESH_WARN = 70
 
 # ---------------------------
 # Sorgente dati
@@ -97,15 +102,23 @@ with st.sidebar:
 
 # Vista filtrata (reparto) e vista globale (ospedale)
 if struttura_sel:
-    view = df_dims[df_dims["Struttura"].isin(struttura_sel)].copy()
+    df_view = df_dims[df_dims["Struttura"].isin(struttura_sel)].copy()
+    use_filter = True
 else:
-    view = df_dims.copy()
+    df_view = df_dims.copy()
+    use_filter = False
 
-if view.empty:
+if df_view.empty:
     st.error("Nessun dato per i filtri selezionati.")
     st.stop()
 
 global_view = df_dims.copy()
+
+# label per lo scope del filtro (per i grafici cluster)
+if struttura_sel:
+    scope_label = ", ".join(struttura_sel)
+else:
+    scope_label = "Tutte le strutture"
 
 # ------------------------------------------------------
 # PRE-CALCOLO MEDIE GLOBALI E LOCALI
@@ -116,8 +129,8 @@ overview_local = []
 for dim in DIMENSIONS_ORDER:
     if dim in global_view.columns:
         overview_global.append({"Dimensione": dim, "Media": float(global_view[dim].mean())})
-    if dim in view.columns:
-        overview_local.append({"Dimensione": dim, "Media": float(view[dim].mean())})
+    if dim in df_view.columns:
+        overview_local.append({"Dimensione": dim, "Media": float(df_view[dim].mean())})
 
 ov_global_df = pd.DataFrame(overview_global)
 ov_local_df = pd.DataFrame(overview_local)
@@ -169,7 +182,7 @@ if not ov_local_df.empty:
 st.markdown("---")
 
 # ===========================
-# C) KPI avanzati (ex KPI_Cruscotto)
+# C) KPI avanzati
 # ===========================
 st.subheader("C) KPI avanzati su dimensioni DPS")
 
@@ -187,7 +200,7 @@ global_long = global_view.melt(
     value_name="Score",
 )
 
-local_long = view.melt(
+local_long = df_view.melt(
     id_vars=["ID", "Nome", "Cognome", "Struttura"],
     value_vars=dims_available,
     var_name="Dimensione",
@@ -201,7 +214,7 @@ with col_box1:
     if not global_long.empty:
         box_global = (
             alt.Chart(global_long)
-            .mark_boxplot(color=BOX_COLOR, outliers=False)   # verde + niente outlier
+            .mark_boxplot(color="black", fill=BOX_COLOR, outliers=False)
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -217,7 +230,7 @@ with col_box2:
     if not local_long.empty:
         box_local = (
             alt.Chart(local_long)
-            .mark_boxplot(color=BOX_COLOR, outliers=False)  # stesso stile
+            .mark_boxplot(color="black", fill=BOX_COLOR, outliers=False)
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -238,7 +251,7 @@ for dim in DIMENSIONS_ORDER:
     if dim not in global_view.columns:
         continue
     global_scores = global_view[dim].dropna().values
-    local_mean = view[dim].mean()
+    local_mean = df_view[dim].mean()
     if len(global_scores) > 0:
         pct = (np.sum(global_scores <= local_mean) / len(global_scores)) * 100.0
     else:
@@ -253,139 +266,191 @@ for dim in DIMENSIONS_ORDER:
 
 pct_df = pd.DataFrame(rows)
 
-cols_pct = st.columns([2, 1])
-with cols_pct[0]:
-    if not pct_df.empty:
-        chart_pct = (
-            alt.Chart(pct_df)
-            .mark_bar(**BAR_BORDER)
-            .encode(
-                x=alt.X(
-                    "Percentile globale media sample:Q",
-                    title="Percentile globale (%)",
-                    scale=alt.Scale(domain=[0, 100]),
-                ),
-                y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
-                color=alt.Color(
-                    "Percentile globale media sample:Q", scale=COLOR_SCALE, legend=None
-                ),
-                tooltip=[
-                    "Dimensione:N",
-                    alt.Tooltip("Media sample:Q", format=".1f"),
-                    alt.Tooltip("Percentile globale media sample:Q", format=".1f"),
-                ],
-            )
-            .properties(height=320)
-        )
-        st.altair_chart(chart_pct, use_container_width=True)
-
-with cols_pct[1]:
-    if not pct_df.empty:
-        st.dataframe(
-            pct_df.assign(
-                **{
-                    "Media sample": pct_df["Media sample"].round(1),
-                    "Percentile globale media sample": pct_df["Percentile globale media sample"].round(1),
-                }
+if not pct_df.empty:
+    chart_pct = (
+        alt.Chart(pct_df)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            x=alt.X(
+                "Percentile globale media sample:Q",
+                title="Percentile globale (%)",
+                scale=alt.Scale(domain=[0, 100]),
             ),
-            hide_index=True,
-            use_container_width=True,
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            color=alt.Color(
+                "Percentile globale media sample:Q", scale=COLOR_SCALE, legend=None
+            ),
+            tooltip=[
+                "Dimensione:N",
+                alt.Tooltip("Media sample:Q", format=".1f"),
+                alt.Tooltip("Percentile globale media sample:Q", format=".1f"),
+            ],
         )
+        .properties(height=320)
+    )
+    st.altair_chart(chart_pct, use_container_width=True)
 
 st.markdown("---")
 
-# ------------------------------------------------------
-# 3) Cluster mix globale e locale
-# ------------------------------------------------------
-st.markdown("#### 3) Cluster mix (GMM) — Ospedale vs Reparto filtrato")
+# =========================================================
+# 3) Cluster mix (GMM, Pie + barre 100% stacked)
+# =========================================================
+st.subheader("3) Cluster mix (GMM, BIC) — composizione %")
 
-# Dimensioni effettivamente disponibili per clustering
-dims_for_cluster = [d for d in DIMENSIONS_ORDER if d in df_dims.columns]
+with st.spinner("Calcolo clustering globale (GMM)…"):
+    clust_out = run_clustering(
+        df_dims.copy(), DIMENSIONS_ORDER, k_min=2, k_max=8, random_state=42
+    )
 
-if not dims_for_cluster:
-    st.info("Dimensioni DPS non disponibili per il clustering.")
-else:
-    # Calcolo/ricarico cluster solo se necessario
-    if "Cluster" not in df_dims.columns:
-        try:
-            cluster_info = run_clustering(df_dims.copy(), dims_for_cluster)
-            df_dims["Cluster"] = cluster_info["labels"]
-        except Exception as e:
-            st.error(f"Errore nel calcolo dei cluster: {e}")
-            df_dims["Cluster"] = "NA"
+k_opt = clust_out["k_opt"]
+labels_all = clust_out["labels"]  # 1..K su df_dims
+st.caption(f"K ottimale (BIC): **{k_opt}**")
 
-    # Aggiorno global_view e view con eventuale colonna Cluster
-    global_view = df_dims.copy()
-    if struttura_sel:
-        view = df_dims[df_dims["Struttura"].isin(struttura_sel)].copy()
-    else:
-        view = df_dims.copy()
+# composizione globale
+mix_g = (pd.Series(labels_all).value_counts(normalize=True) * 100).sort_index()
+mix_g.index = [f"Cluster {i}" for i in range(1, len(mix_g) + 1)]
+mix_g = mix_g.rename("Perc").reset_index().rename(columns={"index": "Cluster"})
+mix_g["Scope"] = "GLOBAL"
 
-    # Cluster mix globale
-    if "Cluster" in global_view.columns:
-        global_mix = (
-            global_view["Cluster"]
-            .astype(str)
-            .value_counts(normalize=True)
-            .mul(100)
-            .reset_index()
-            .rename(columns={"index": "Cluster", "Cluster": "Perc"})
+# composizione vista (sample filtrato)
+ids_view = set(df_view["ID"])
+labels_view = labels_all[df_dims["ID"].isin(ids_view)]
+mix_v = (pd.Series(labels_view).value_counts(normalize=True) * 100).sort_index()
+mix_v.index = [f"Cluster {i}" for i in range(1, len(mix_v) + 1)]
+mix_v = mix_v.rename("Perc").reset_index().rename(columns={"index": "Cluster"})
+mix_v["Scope"] = scope_label if use_filter else "GLOBAL (same)"
+
+# ---------- PIE ----------
+st.markdown("##### Distribuzione Cluster — Pie chart")
+
+c1, c2 = st.columns(2)
+
+with c1:
+    pie_g = px.pie(
+        mix_g,
+        names="Cluster",
+        values="Perc",
+        title="GLOBAL composition",
+    )
+    pie_g.update_traces(
+        textposition="inside",
+        textinfo="percent+label",
+        marker=dict(line=dict(color="black", width=1)),
+    )
+    st.plotly_chart(pie_g, use_container_width=True)
+
+if use_filter:
+    with c2:
+        pie_v = px.pie(
+            mix_v,
+            names="Cluster",
+            values="Perc",
+            title=f"{scope_label} composition",
         )
-    else:
-        global_mix = pd.DataFrame(columns=["Cluster", "Perc"])
-
-    # Cluster mix locale
-    if "Cluster" in view.columns:
-        local_mix = (
-            view["Cluster"]
-            .astype(str)
-            .value_counts(normalize=True)
-            .mul(100)
-            .reset_index()
-            .rename(columns={"index": "Cluster", "Cluster": "Perc"})
+        pie_v.update_traces(
+            textposition="inside",
+            textinfo="percent+label",
+            marker=dict(line=dict(color="black", width=1)),
         )
-    else:
-        local_mix = pd.DataFrame(columns=["Cluster", "Perc"])
+        st.plotly_chart(pie_v, use_container_width=True)
 
-    col_mix1, col_mix2 = st.columns(2)
-    with col_mix1:
-        st.markdown("**Cluster mix aziendale (%)**")
-        if not global_mix.empty:
-            pie_global = (
-                alt.Chart(global_mix)
-                .mark_arc(stroke="black")
-                .encode(
-                    theta="Perc:Q",
-                    color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
-                    tooltip=["Cluster:N", alt.Tooltip("Perc:Q", format=".1f")],
-                )
-                .properties(width=260, height=260)
-            )
-            st.altair_chart(pie_global, use_container_width=True)
-        else:
-            st.info("Cluster non disponibili (globale).")
+# ---------- STACKED 100% ----------
+mix_df = pd.concat([mix_g, mix_v], ignore_index=True)
 
-    with col_mix2:
-        st.markdown("**Cluster mix sample filtrato (%)**")
-        if not local_mix.empty:
-            pie_local = (
-                alt.Chart(local_mix)
-                .mark_arc(stroke="black")
-                .encode(
-                    theta="Perc:Q",
-                    color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
-                    tooltip=["Cluster:N", alt.Tooltip("Perc:Q", format=".1f")],
-                )
-                .properties(width=260, height=260)
-            )
-            st.altair_chart(pie_local, use_container_width=True)
-        else:
-            st.info("Cluster non disponibili (sample filtrato).")
+stack_chart = (
+    alt.Chart(mix_df)
+    .mark_bar(stroke="black", strokeWidth=1)
+    .encode(
+        y=alt.Y("Scope:N", title=None),
+        x=alt.X("Perc:Q", stack="normalize", title="Composizione %"),
+        color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
+        tooltip=[
+            alt.Tooltip("Scope:N"),
+            alt.Tooltip("Cluster:N"),
+            alt.Tooltip("Perc:Q", format=".1f"),
+        ],
+    )
+    .properties(height=140)
+)
+st.altair_chart(stack_chart, use_container_width=True)
+
+st.markdown("---")
+
+# =========================================================
+# 4) Coverage dimensioni & Alert
+# =========================================================
+st.subheader("4) Coverage dimensioni & Alert")
+
+# assicurati che le 8 colonne siano numeriche
+df_cov = df_view.copy()
+for d in DIMENSIONS_ORDER:
+    if d in df_cov.columns:
+        df_cov[d] = pd.to_numeric(df_cov[d], errors="coerce")
+
+coverage = (df_cov[DIMENSIONS_ORDER] >= THRESH_LOW).mean().reset_index()
+coverage.columns = ["Dimensione", "Coverage %"]
+coverage["Coverage %"] = coverage["Coverage %"] * 100  # in percentuale
+
+cov_chart = (
+    alt.Chart(coverage)
+    .mark_bar(stroke="black", strokeWidth=1)
+    .encode(
+        x=alt.X(
+            "Coverage %:Q",
+            title="Coverage %",
+            scale=alt.Scale(domain=[0, 100]),
+        ),
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+        color=alt.Color("Coverage %:Q", scale=COLOR_SCALE, legend=None),
+        tooltip=[
+            alt.Tooltip("Dimensione:N"),
+            alt.Tooltip("Coverage %:Q", format=".1f"),
+        ],
+    )
+    .properties(height=330)
+)
+st.altair_chart(cov_chart, use_container_width=True)
+
+# alert e warning
+dims_mean = (
+    df_view[DIMENSIONS_ORDER]
+    .apply(pd.to_numeric, errors="coerce")
+    .mean()
+    .reset_index()
+)
+dims_mean.columns = ["Dimensione", "Media"]
+
+alert_dim = dims_mean[dims_mean["Media"] < THRESH_LOW]
+warn_dim = dims_mean[
+    (dims_mean["Media"] >= THRESH_LOW) & (dims_mean["Media"] < THRESH_WARN)
+]
+
+c1, c2 = st.columns(2)
+with c1:
+    st.markdown("**ALERT (media < 50)**")
+    st.dataframe(
+        alert_dim.round(1)
+        if not alert_dim.empty
+        else pd.DataFrame({"Dimensione": [], "Media": []}),
+        use_container_width=True,
+        hide_index=True,
+    )
+with c2:
+    st.markdown("**WARNING (50–70)**")
+    st.dataframe(
+        warn_dim.round(1)
+        if not warn_dim.empty
+        else pd.DataFrame({"Dimensione": [], "Media": []}),
+        use_container_width=True,
+        hide_index=True,
+    )
 
 st.caption(
     "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
     "Boxplot: verde Lombardia (#7b8f2a) con bordo nero e senza outlier visibili. "
-    "Colori DPS: rosso = valori più bassi, verde = valori più alti."
+    "Cluster: GMM con selezione K ottimale via BIC, visualizzato come Pie + barre 100% stacked. "
+    "Coverage & Alert: soglia ALERT <50, WARNING 50–70."
 )
+
 
 
