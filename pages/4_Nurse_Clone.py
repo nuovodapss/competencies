@@ -215,15 +215,7 @@ st.altair_chart(bar_chart, use_container_width=True)
 
 # -------------------- Comparison: scegli manualmente un candidato dal ranking --------------------
 st.markdown("### Confronta con un candidato del ranking")
-default_labels = (
-    ranking["Cognome"].astype(str)
-    + " "
-    + ranking["Nome"].astype(str)
-    + " ("
-    + ranking["Struttura"].astypestr()
-    + ")"
-)
-# fix: use astype(str) correctly
+
 default_labels = (
     ranking["Cognome"].astype(str)
     + " "
@@ -349,11 +341,5 @@ with col_c:
         .properties(height=320)
     )
     st.altair_chart(chart_compare, use_container_width=True)
-
-st.caption(
-    "Similarity calcolata SOLO sulle competenze selezionate. "
-    "Sotto il radar, due grafici a barre affiancati mostrano le dimensioni DPS di Target e Comparato "
-    "con heatmap rosso→verde (0–100) e bordo nero."
-)
 
 
