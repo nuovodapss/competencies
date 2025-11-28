@@ -1,5 +1,5 @@
 # =====================================================================
-# 7_🧪 Simulatore Nuovo Reparto — Pareto + Top 3 Scenari + Swap Manuale
+# 7_Simulatore Nuovo Reparto — Pareto + Top 3 Scenari + Swap Manuale
 # =====================================================================
 
 import os
@@ -17,12 +17,12 @@ from utils.model_cluster import run_clustering
 # CONFIG & COSTANTI
 # ===========================
 st.set_page_config(
-    page_title="🧪 Simulatore Nuovo Reparto",
-    page_icon="🧪",
+    page_title="Simulatore Nuovo Reparto",
+    page_icon="",
     layout="wide"
 )
 
-st.title("🧪 Simulatore Nuovo Reparto — Pareto & Impatto sui reparti")
+st.title(" Simulatore Nuovo Reparto — Pareto & Impatto sui reparti")
 
 # Dimensioni DPS “ufficiali”
 ALL_DPS = [
@@ -88,7 +88,7 @@ with st.sidebar:
     donor_sel = st.multiselect("Reparti DONOR (da cui pescare)", strutture, default=strutture)
 
     # Selezione dimensioni / competenze DPS da usare nell'algoritmo
-    st.markdown("### 📌 Competenze / Dimensioni DPS")
+    st.markdown("###  Competenze / Dimensioni DPS")
     dps_used = st.multiselect(
         "Seleziona le dimensioni DPS da considerare",
         ALL_DPS,
@@ -98,7 +98,7 @@ with st.sidebar:
     n_team = st.slider("Numero infermieri nel nuovo reparto", min_value=2, max_value=40, value=8, step=1)
     n_iter = st.slider("Iterazioni MonteCarlo", min_value=500, max_value=20000, value=6000, step=500)
 
-    run_btn = st.button("🚀 Genera scenari (Pareto)")
+    run_btn = st.button(" Genera scenari")
 
 
 if not donor_sel:
@@ -233,7 +233,7 @@ baseline = pool[dps_used].mean().mean()
 # ===========================
 # 1) SCENARI TESTUALI + PARETO CHART
 # ===========================
-st.subheader("📌 Scenari Pareto selezionati (Top 3)")
+st.subheader(" Scenari Pareto selezionati (Top 3)")
 
 for i, s in enumerate(top3, start=1):
     st.markdown(
@@ -248,7 +248,7 @@ top3_df = pd.DataFrame(
     [{"Gain": s["gain"], "Loss": s["loss"], "Scenario": i+1} for i, s in enumerate(top3)]
 )
 
-st.subheader("📈 Pareto Frontier (Gain vs Loss)")
+st.subheader(" Pareto Frontier (Gain vs Loss)")
 
 base_scatter = (
     alt.Chart(all_pareto_df)
@@ -279,7 +279,7 @@ st.altair_chart(base_scatter + highlight, use_container_width=True)
 for idx, scen in enumerate(top3, start=1):
 
     st.markdown("---")
-    st.markdown(f"## 🔥 Scenario {idx} — Nuovo reparto")
+    st.markdown(f"##  Scenario {idx} — Nuovo reparto")
 
     # === Gestione override team per swap manuale ===
     override_key = f"team_override_{idx}"
@@ -299,7 +299,7 @@ for idx, scen in enumerate(top3, start=1):
     # ======================
     # 🔁 PANNELLO SWAP MANUALE
     # ======================
-    st.markdown("### 🔁 Sostituzione manuale di un infermiere")
+    st.markdown("###  Sostituzione manuale di un infermiere")
 
     if team.empty:
         st.info("Team vuoto, impossibile sostituire.")
@@ -345,7 +345,7 @@ for idx, scen in enumerate(top3, start=1):
                 key=f"add_{idx}"
             )
 
-            if st.button("✅ Applica sostituzione in questo scenario", key=f"swap_btn_{idx}"):
+            if st.button(" Applica sostituzione in questo scenario", key=f"swap_btn_{idx}"):
                 rm_id = label_to_id_team[lbl_remove]
                 add_id = label_to_id_cand[lbl_add]
 
@@ -355,7 +355,7 @@ for idx, scen in enumerate(top3, start=1):
 
                 st.session_state[override_key] = new_ids
                 st.success("Sostituzione applicata. Scenario aggiornato.")
-                st.rerun()  # 🔥 nuovo rerun corretto
+                st.rerun()  #  nuovo rerun corretto
 
     # aggiornamento team dopo eventuale sostituzione (se non si è già fatto rerun)
     current_team_ids = st.session_state.get(override_key, base_team_ids)
@@ -371,7 +371,7 @@ for idx, scen in enumerate(top3, start=1):
     # ===========================
     # A) PROFILO DPS NUOVO REPARTO
     # ===========================
-    st.markdown("### 🟦 Profilo DPS del Nuovo Reparto")
+    st.markdown("###  Profilo DPS del Nuovo Reparto")
 
     new_profile = team[dps_used].mean()
     df_new = pd.DataFrame({"Dimensione": dps_used, "Valore": new_profile.values})
@@ -427,7 +427,7 @@ for idx, scen in enumerate(top3, start=1):
     # ===========================
     # D) IMPATTO SUI REPARTI DONOR (LOSS)
     # ===========================
-    st.markdown("### 📉 Impatto sui Reparti DONOR (Loss DPS)")
+    st.markdown("###  Impatto sui Reparti DONOR (Loss DPS)")
 
     loss_rows = []
     for rep in donor_sel:
