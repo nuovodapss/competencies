@@ -21,8 +21,8 @@ import plotly.express as px
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-st.set_page_config(page_title="Clustering DPS", page_icon="", layout="wide")
-st.title("Clustering")
+st.set_page_config(page_title="🧬 Clustering DPS", page_icon="🧬", layout="wide")
+st.title("🧬 Clustering DPS — GMM & Profili")
 
 # ---------------------------
 # Costanti DPS
@@ -107,9 +107,9 @@ if df_view.empty:
 # ---------------------------
 # Clustering GMM (globale)
 # ---------------------------
-st.markdown("## Modello di clustering (GMM, BIC)")
+st.markdown("## 1️⃣ Modello di clustering (GMM, BIC)")
 
-with st.spinner("Calcolo clustering GMM sulle dimensioni"):
+with st.spinner("Calcolo clustering GMM sulle dimensioni DPS…"):
     clust_out = run_clustering(
         df_dims.copy(), DIMENSIONS_ORDER, k_min=2, k_max=8, random_state=42
     )
@@ -127,10 +127,13 @@ df_clustered = df_dims.copy()
 df_clustered["Cluster_raw"] = labels_all
 df_clustered["Cluster"] = cluster_names
 
-# Vista filtrata con cluster
-df_view = df_clustered[df_clustered["Struttura"].isin(strutture)] if struttura_sel else df_clustered.copy()
+# Vista filtrata con cluster (usiamo i filtri scelti in sidebar)
+if struttura_sel:
+    df_view = df_clustered[df_clustered["Struttura"].isin(struttura_sel)].copy()
+else:
+    df_view = df_clustered.copy()
 
-# Panoramica cluster globle / filtrato
+# Panoramica cluster global / filtrato
 st.markdown("### Panoramica composizione cluster")
 
 col_info1, col_info2 = st.columns(2)
@@ -141,10 +144,10 @@ with col_info1:
         df_clustered["Cluster"]
         .value_counts(normalize=True)
         .mul(100)
+        .sort_index()
         .reset_index()
-        .rename(columns={"index": "Cluster", "Cluster": "Perc"})
-        .sort_values("Cluster")
     )
+    mix_global.columns = ["Cluster", "Perc"]
     st.dataframe(
         mix_global.assign(Perc=mix_global["Perc"].round(1)),
         hide_index=True,
@@ -153,14 +156,18 @@ with col_info1:
 
 with col_info2:
     st.markdown(f"**Distribuzione sul filtro ({scope_label})**")
-    mix_view = (
-        df_view["Cluster"]
-        .value_counts(normalize=True)
-        .mul(100)
-        .reset_index()
-        .rename(columns={"index": "Cluster", "Cluster": "Perc"})
-        .sort_values("Cluster")
-    )
+    if df_view.empty:
+        st.info("Nessun dato per il filtro selezionato.")
+        mix_view = pd.DataFrame(columns=["Cluster", "Perc"])
+    else:
+        mix_view = (
+            df_view["Cluster"]
+            .value_counts(normalize=True)
+            .mul(100)
+            .sort_index()
+            .reset_index()
+        )
+        mix_view.columns = ["Cluster", "Perc"]
     st.dataframe(
         mix_view.assign(Perc=mix_view["Perc"].round(1)),
         hide_index=True,
@@ -172,7 +179,7 @@ st.markdown("---")
 # ---------------------------
 # 2️⃣ Plot 3D embedding (come Scout Report)
 # ---------------------------
-st.markdown("## Embedding 3D dei profili (colorato per cluster)")
+st.markdown("## 2️⃣ Embedding 3D dei profili (colorato per cluster)")
 
 embedding = clust_out.get("embedding_3d", None)
 
@@ -208,7 +215,13 @@ else:
             color="Cluster",  # stessa logica di colore della sezione cluster mix
             hover_data=["ID", "Nome", "Cognome", "Struttura", "Media_DPS"],
         )
-        fig3d.update_traces(marker=dict(size=point_size, opacity=opacity, line=dict(color="black", width=0.5)))
+        fig3d.update_traces(
+            marker=dict(
+                size=point_size,
+                opacity=opacity,
+                line=dict(color="black", width=0.5),
+            )
+        )
         fig3d.update_layout(
             scene=dict(
                 xaxis_title="Comp 1",
@@ -224,7 +237,7 @@ st.markdown("---")
 # ---------------------------
 # 3️⃣ Composizione cluster per Struttura (100% stacked)
 # ---------------------------
-st.markdown("## Composizione cluster per Struttura (100% stacked)")
+st.markdown("## 3️⃣ Composizione cluster per Struttura (100% stacked)")
 
 # Costruisco tabella: Struttura × Cluster → %
 comp_rows = []
@@ -244,7 +257,11 @@ else:
         alt.Chart(comp_df)
         .mark_bar(stroke="black", strokeWidth=1)
         .encode(
-            y=alt.Y("Struttura:N", title=None, sort=sorted(df_clustered["Struttura"].unique().tolist())),
+            y=alt.Y(
+                "Struttura:N",
+                title=None,
+                sort=sorted(df_clustered["Struttura"].unique().tolist()),
+            ),
             x=alt.X("Perc:Q", stack="normalize", title="Composizione %"),
             color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
             tooltip=[
@@ -262,7 +279,7 @@ st.markdown("---")
 # ---------------------------
 # 4️⃣ Profili DPS per cluster
 # ---------------------------
-st.markdown("## Profili DPS per cluster")
+st.markdown("## 4️⃣ Profili DPS per cluster")
 
 cluster_list = sorted(df_clustered["Cluster"].unique().tolist())
 sel_cluster = st.selectbox("Seleziona un cluster", cluster_list)
@@ -322,6 +339,7 @@ st.dataframe(
 
 st.caption(
     "Questa pagina usa lo stesso modello GMM della Dashboard (K ottimale via BIC). "
-    "I colori dei cluster non usano più la vecchia palette verde dello Scout Report, "
+    "I colori dei cluster non usano la vecchia palette verde dello Scout Report, "
     "ma la stessa logica categoriale della sezione 'Cluster mix (GMM, Pie + barre 100% stacked)'."
 )
+
