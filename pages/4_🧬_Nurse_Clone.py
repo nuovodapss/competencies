@@ -1,5 +1,5 @@
 # --------------------------------------------------------------
-# 4_🧬_Nurse_Clone.py
+# 4_Nurse_Clone.py
 # Nurse Clone — trova i profili più simili a un infermiere target
 #
 # Flow:
@@ -24,8 +24,8 @@ from sklearn.metrics.pairwise import cosine_similarity
 from utils.data_loader import prepare_dataframe
 from utils.dimension_mapping import DIM_MAP
 
-st.set_page_config(page_title="🧬 Nurse Clone", page_icon="🧬", layout="wide")
-st.title("🧬 Nurse Clone — Trova profili simili")
+st.set_page_config(page_title="Cloner", page_icon="", layout="wide")
+st.title("Cloner — Profilatore di Similarità")
 
 # -------------------- Costanti UI --------------------
 DIMENSIONS_ORDER = [
@@ -266,4 +266,4 @@ with c2:
     )
     st.altair_chart(comp_chart, use_container_width=True)
 
-st.caption("Similarity calcolata SOLO sulle competenze selezionate. Palette Lombardia (verde) e bordi neri ovunque.")
+st.caption("Similarity calcolata SOLO sulle competenze selezionate.")
