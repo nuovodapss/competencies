@@ -1,17 +1,17 @@
 # --------------------------------------------------------------
-# 3_📊_Scout_Report_Profile.py
+# 3_Scout_Report_Profile.py
 # Scout Report / Profile Lookup
 #
 # Funzioni:
-#  - Selezione infermiere (filtrabile per Struttura)
-#  - Profilo sintetico DPS 0–100
-#  - Radar 8 dimensioni DPS
-#  - Barre DPS (heatmap 0–100 rosso→verde, bordo nero)
-#  - Tabella competenze (livello 0–5 + label + 0–100)
-#  - Info clustering GMM globale (K ottimale, cluster assegnato, composizione %)
+#  1) Profilo anagrafico & sintesi DPS (con Cluster di appartenenza GMM)
+#  2) Radar 8 dimensioni DPS
+#  3) Profilo dimensioni DPS (barre 0–100)
+#  4) Posizione rispetto ai percentili globali (barre 0–100)
+#  5) Competenze dettagliate (solo Livello: NA/N/Pav/C/A/E)
 #
 # NOTE:
-#  - Nessun plot 3D qui → il 3D vive nella pagina "Clustering DPS"
+#  - Nessuna sezione di clustering separata: il cluster viene solo mostrato
+#    in anagrafica come "Cluster di appartenenza (GMM globale)".
 # --------------------------------------------------------------
 
 import os
@@ -24,8 +24,8 @@ import plotly.graph_objects as go
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-st.set_page_config(page_title="📊 Scout Report", page_icon="📊", layout="wide")
-st.title("📊 Scout Report — Profilo infermiere")
+st.set_page_config(page_title="Scout Report", page_icon="", layout="wide")
+st.title(" Scout Report — Profilo infermiere")
 
 # -------------------- Costanti --------------------
 DIMENSIONS_ORDER = [
@@ -43,7 +43,7 @@ DIMENSIONS_ORDER = [
 COLOR_DPS = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 
-# Mapping livelli competenza
+# Mapping livelli competenza (df_rec 0..5 → label)
 LEVEL_LABELS = {
     0: "NA",
     1: "N",
@@ -86,7 +86,9 @@ df_rec, df_std, df_dims = prepare_dataframe(raw_df)
 for col in ["ID", "Nome", "Cognome", "Struttura"]:
     if col in df_dims.columns:
         df_dims[col] = df_dims[col].astype(str)
+    if col in df_std.columns:
         df_std[col] = df_std[col].astype(str)
+    if col in df_rec.columns:
         df_rec[col] = df_rec[col].astype(str)
 
 # Dimensioni effettivamente presenti
@@ -130,8 +132,26 @@ row_dims = df_dims[df_dims["ID"] == target_id].iloc[0]
 row_std = df_std[df_std["ID"] == target_id].iloc[0]
 row_rec = df_rec[df_rec["ID"] == target_id].iloc[0]
 
-# -------------------- 1) Header profilo & sintesi DPS --------------------
-st.markdown("## 1️⃣ Profilo anagrafico & sintesi DPS")
+# -------------------- Clustering GMM globale (solo per cluster del profilo) --------------------
+with st.spinner("Calcolo Cluster di appartenenza (GMM globale)…"):
+    clust_out = run_clustering(
+        df_dims.copy(), DIMENSIONS_ORDER, k_min=2, k_max=8, random_state=42
+    )
+
+labels_all = np.array(clust_out["labels"])  # array di etichette numeriche
+unique_labels = sorted(pd.unique(labels_all))
+label_map = {lab: f"Cluster {i+1}" for i, lab in enumerate(unique_labels)}
+cluster_names = np.array([label_map[lab] for lab in labels_all])
+
+df_clustered = df_dims.copy()
+df_clustered["Cluster_raw"] = labels_all
+df_clustered["Cluster"] = cluster_names
+
+cl_target_raw = df_clustered.loc[df_clustered["ID"] == target_id, "Cluster_raw"].iloc[0]
+cluster_target = label_map[cl_target_raw]
+
+# -------------------- 1) Profilo anagrafico & sintesi DPS (con Cluster) --------------------
+st.markdown("## Profilo Anagrafico & Profilo")
 
 c1, c2, c3 = st.columns([2, 2, 2])
 
@@ -141,6 +161,7 @@ with c1:
     st.write(f"- **Nome**: {row_dims['Nome']}")
     st.write(f"- **Cognome**: {row_dims['Cognome']}")
     st.write(f"- **Struttura**: {row_dims['Struttura']}")
+    st.write(f"- **Cluster di appartenenza (GMM globale)**: `{cluster_target}`")
 
 with c2:
     st.markdown("**Sintesi dimensioni DPS (0–100)**")
@@ -162,7 +183,7 @@ with c3:
 st.markdown("---")
 
 # -------------------- 2) Radar 8 dimensioni DPS --------------------
-st.markdown("## 2️⃣ Radar — 8 dimensioni DPS")
+st.markdown("## Radar dimensioni della Competenza")
 
 if not DIMS_USED:
     st.warning("Nessuna dimensione DPS disponibile nel dataframe.")
@@ -192,8 +213,8 @@ else:
 
 st.markdown("---")
 
-# -------------------- 3) Barre DPS (0–100, rosso→verde) --------------------
-st.markdown("## 3️⃣ Profilo dimensioni DPS (barre 0–100)")
+# -------------------- 3) Profilo dimensioni DPS (barre 0–100) --------------------
+st.markdown("## Profilo di Competenza")
 
 if DIMS_USED:
     dps_df = pd.DataFrame(
@@ -224,105 +245,82 @@ else:
 
 st.markdown("---")
 
-# -------------------- 4) Tabella competenze dettagliata --------------------
-st.markdown("## 4️⃣ Competenze dettagliate del profilo")
+# -------------------- 4) Percentili globali delle dimensioni DPS --------------------
+st.markdown("## Posizione rispetto ai percentili globali")
 
-rows = []
+rows_pct = []
+for dim in DIMS_USED:
+    global_scores = df_dims[dim].dropna().values
+    val = float(row_dims[dim])
+    if len(global_scores) > 0:
+        pct = (np.sum(global_scores <= val) / len(global_scores)) * 100.0
+    else:
+        pct = np.nan
+    rows_pct.append(
+        {
+            "Dimensione": dim,
+            "Percentile globale": pct,
+        }
+    )
+
+pct_df = pd.DataFrame(rows_pct)
+
+if not pct_df.empty:
+    pct_chart = (
+        alt.Chart(pct_df)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            y=alt.Y("Dimensione:N", sort=DIMS_USED, title=None),
+            x=alt.X(
+                "Percentile globale:Q",
+                title="Percentile globale (%)",
+                scale=alt.Scale(domain=[0, 100]),
+            ),
+            color=alt.Color("Percentile globale:Q", scale=COLOR_DPS, legend=None),
+            tooltip=[
+                alt.Tooltip("Dimensione:N"),
+                alt.Tooltip("Percentile globale:Q", format=".1f"),
+            ],
+        )
+        .properties(height=320)
+    )
+    st.altair_chart(pct_chart, use_container_width=True)
+else:
+    st.info("Impossibile calcolare i percentili globali per le dimensioni DPS.")
+
+st.markdown("---")
+
+# -------------------- 5) Competenze dettagliate del profilo (solo Livello) --------------------
+st.markdown("## Competenze dettagliate del profilo")
+
+rows_comp = []
 for col in COMP_COLS:
-    level = row_rec.get(col, np.nan)
+    raw_level = row_rec.get(col, np.nan)
     try:
-        level_int = int(level) if pd.notna(level) else np.nan
+        level_int = int(raw_level) if pd.notna(raw_level) else np.nan
     except Exception:
         level_int = np.nan
 
     label = LEVEL_LABELS.get(level_int, "")
-    score_0_100 = row_std.get(col, np.nan)
-
-    rows.append(
+    rows_comp.append(
         {
             "Competenza": col,
-            "Livello (0–5)": level_int,
-            "Livello": label,
-            "Score 0–100": float(score_0_100) if pd.notna(score_0_100) else np.nan,
+            "Livello": label,  # solo label NA/N/Pav/C/A/E
         }
     )
 
-comp_df = pd.DataFrame(rows)
+comp_df = pd.DataFrame(rows_comp)
 
-# Ordino per dimensione teorica media (facoltativo, qui semplicemente alfabetico competenza)
 st.dataframe(
-    comp_df.assign(**{"Score 0–100": comp_df["Score 0–100"].round(1)}),
+    comp_df,
     hide_index=True,
     use_container_width=True,
 )
 
 st.caption(
-    "0 = NA, 1 = N, 2 = Pav, 3 = C, 4 = A, 5 = E. "
-    "Score 0–100 = (livello / 5) · 100."
+    "Livello competenza: 0=NA, 1=N, 2=Pav, 3=C, 4=A, 5=E (qui mostrato solo come etichetta). "
+    "I dettagli numerici 0–5 e 0–100 sono utilizzati internamente ma non visualizzati."
 )
 
-st.markdown("---")
-
-# -------------------- 5) Clustering GMM globale (BIC) --------------------
-st.markdown("## 5️⃣ Clustering GMM globale — appartenenza del profilo")
-
-with st.spinner("Calcolo clustering globale (GMM) sulle dimensioni DPS…"):
-    clust_out = run_clustering(
-        df_dims.copy(), DIMENSIONS_ORDER, k_min=2, k_max=8, random_state=42
-    )
-
-k_opt = clust_out["k_opt"]
-labels_all = np.array(clust_out["labels"])  # array
-st.caption(f"K ottimale (BIC): **{k_opt}**")
-
-# Mappo etichette numeriche a 'Cluster 1..K'
-unique_labels = sorted(pd.unique(labels_all))
-label_map = {lab: f"Cluster {i+1}" for i, lab in enumerate(unique_labels)}
-cluster_names = np.array([label_map[lab] for lab in labels_all])
-
-df_clustered = df_dims.copy()
-df_clustered["Cluster_raw"] = labels_all
-df_clustered["Cluster"] = cluster_names
-
-# cluster del target
-cl_target_raw = df_clustered.loc[df_clustered["ID"] == target_id, "Cluster_raw"].iloc[0]
-cl_target = label_map[cl_target_raw]
-
-c1, c2 = st.columns(2)
-with c1:
-    st.metric("Cluster assegnato (GMM)", cl_target)
-with c2:
-    st.write(
-        "Il clustering è calcolato sull’intero dataset delle 8 dimensioni DPS, "
-        "usando un modello GMM con selezione K via BIC."
-    )
-
-# composizione globale cluster
-mix = (
-    df_clustered["Cluster"]
-    .value_counts(normalize=True)
-    .mul(100)
-    .sort_index()
-    .reset_index()
-    .rename(columns={"index": "Cluster", "Cluster": "Perc"})
-)
-
-st.markdown("### Composizione % cluster (Ospedale intero)")
-
-cluster_chart = (
-    alt.Chart(mix)
-    .mark_bar(**BAR_BORDER)
-    .encode(
-        x=alt.X("Perc:Q", title="Percentuale %", scale=alt.Scale(domain=[0, 100])),
-        y=alt.Y("Cluster:N", sort=sorted(mix["Cluster"].tolist()), title=None),
-        color=alt.Color("Cluster:N", legend=alt.Legend(title="Cluster")),
-        tooltip=[
-            alt.Tooltip("Cluster:N"),
-            alt.Tooltip("Perc:Q", format=".1f"),
-        ],
-    )
-    .properties(height=40 * len(mix))
-)
-st.altair_chart(cluster_chart, use_container_width=True)
 
 
