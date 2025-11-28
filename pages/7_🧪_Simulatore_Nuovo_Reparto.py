@@ -1,5 +1,5 @@
 # =====================================================================
-# 7_🧪 Simulatore Nuovo Reparto — Pareto + Top 3 Scenari
+# 7_🧪 Simulatore Nuovo Reparto — Pareto + Top 3 Scenari + Swap Manuale
 # =====================================================================
 
 import os
@@ -109,6 +109,9 @@ if not dps_used:
     st.warning("Seleziona almeno una dimensione DPS dalla sidebar.")
     st.stop()
 
+# ===========================
+# PREPARO POOL E CLUSTER
+# ===========================
 pool = df_dims[df_dims["Struttura"].isin(donor_sel)].copy()
 if pool.empty:
     st.error("Nessun infermiere nei reparti DONOR selezionati.")
@@ -126,7 +129,7 @@ if len(ids_pool) < n_team:
 
 
 # ===========================
-# MONTECARLO + PARETO
+# MONTECARLO + PARETO (con session_state)
 # ===========================
 def is_dominated(a, b):
     """
@@ -143,43 +146,88 @@ def is_dominated(a, b):
     )
 
 
-if not run_btn:
+def run_simulation(pool_df, dps_cols, n_team, n_iter):
+    """Esegue la simulazione MonteCarlo e ritorna lista soluzioni + pareto."""
+    baseline = pool_df[dps_cols].mean().mean()
+    all_ids = pool_df["ID"].tolist()
+    sols = []
+
+    for _ in range(n_iter):
+        team_ids = random.sample(all_ids, n_team)
+        team = pool_df[pool_df["ID"].isin(team_ids)]
+        remaining = pool_df[~pool_df["ID"].isin(team_ids)]
+
+        gain = team[dps_cols].mean().mean()
+        loss = max(0, baseline - remaining[dps_cols].mean().mean()) if len(remaining) > 0 else baseline
+
+        sols.append({
+            "gain": float(gain),
+            "loss": float(loss),
+            "team_ids": team_ids,
+        })
+
+    pareto = []
+    for s in sols:
+        if not any(is_dominated(s, t) for t in sols if t is not s):
+            pareto.append(s)
+
+    return sols, pareto
+
+
+params_current = {
+    "donor_sel": donor_sel,
+    "dps_used": tuple(dps_used),
+    "n_team": n_team,
+    "n_iter": n_iter,
+}
+
+# Devo (ri)eseguire simulazione?
+need_run = False
+if "sim_results" not in st.session_state:
+    need_run = True
+elif run_btn:
+    need_run = True
+else:
+    # Se i parametri sono cambiati rispetto a quelli in session, chiedo di rilanciare
+    old = st.session_state["sim_results"]["params"]
+    if (
+        old["donor_sel"] != donor_sel
+        or old["dps_used"] != tuple(dps_used)
+        or old["n_team"] != n_team
+        or old["n_iter"] != n_iter
+    ):
+        st.info("⚠ Parametri modificati rispetto all'ultima simulazione. Premi 'Genera scenari (Pareto)' per aggiornare.")
+        need_run = False  # Non rilancio automaticamente.
+
+if need_run:
+    sols, pareto = run_simulation(pool, dps_used, n_team, n_iter)
+    if not pareto:
+        st.error("Nessuno scenario Pareto trovato (controlla parametri).")
+        st.stop()
+    pareto_sorted = sorted(pareto, key=lambda x: (-x["gain"], x["loss"]))
+    top3 = pareto_sorted[:3]
+    st.session_state["sim_results"] = {
+        "solutions": sols,
+        "pareto": pareto,
+        "top3": top3,
+        "params": params_current,
+    }
+
+if "sim_results" not in st.session_state:
     st.stop()
+
+sim = st.session_state["sim_results"]
+pareto = sim["pareto"]
+top3 = sim["top3"]
+
+# Reimposto pool in base ai parametri in session per coerenza
+sess_params = sim["params"]
+donor_sel = sess_params["donor_sel"]
+dps_used = list(sess_params["dps_used"])
+n_team = sess_params["n_team"]
+pool = df_dims[df_dims["Struttura"].isin(donor_sel)].copy()
 
 baseline = pool[dps_used].mean().mean()
-solutions = []
-
-progress = st.progress(0.0)
-for i in range(n_iter):
-    # estraggo N infermieri come team
-    team_ids = random.sample(ids_pool, n_team)
-    team = pool[pool["ID"].isin(team_ids)]
-    remaining = pool[~pool["ID"].isin(team_ids)]
-
-    gain = team[dps_used].mean().mean()
-    loss = max(0, baseline - remaining[dps_used].mean().mean()) if len(remaining) > 0 else baseline
-
-    solutions.append({
-        "gain": float(gain),
-        "loss": float(loss),
-        "team_ids": team_ids,
-    })
-    progress.progress((i + 1) / n_iter)
-
-
-# Calcolo Pareto set
-pareto = []
-for s in solutions:
-    if not any(is_dominated(s, t) for t in solutions if t is not s):
-        pareto.append(s)
-
-if not pareto:
-    st.error("Nessuno scenario Pareto trovato (controlla parametri).")
-    st.stop()
-
-# Classifico scenari Pareto → migliori 3 (max gain, min loss)
-pareto_sorted = sorted(pareto, key=lambda x: (-x["gain"], x["loss"]))
-top3 = pareto_sorted[:3]
 
 
 # ===========================
@@ -226,21 +274,101 @@ st.altair_chart(base_scatter + highlight, use_container_width=True)
 
 
 # ===========================
-# 2) DETTAGLIO SCENARI (UNO DOPO L’ALTRO)
+# 2) DETTAGLIO SCENARI (CON SWAP MANUALE)
 # ===========================
 for idx, scen in enumerate(top3, start=1):
 
     st.markdown("---")
     st.markdown(f"## 🔥 Scenario {idx} — Nuovo reparto")
 
-    team = pool[pool["ID"].isin(scen["team_ids"])].copy()
-    remaining = pool[~pool["ID"].isin(scen["team_ids"])].copy()
+    # === Gestione override team per swap manuale ===
+    override_key = f"team_override_{idx}"
+    base_team_ids = scen["team_ids"]
+    current_team_ids = st.session_state.get(override_key, base_team_ids)
 
-    # Profilo DPS nuovo reparto
-    new_profile = team[dps_used].mean()
+    team = pool[pool["ID"].isin(current_team_ids)].copy()
+    remaining = pool[~pool["ID"].isin(current_team_ids)].copy()
 
+    gain_cur = float(team[dps_used].mean().mean())
+    loss_cur = float(max(0, baseline - remaining[dps_used].mean().mean())) if len(remaining) > 0 else baseline
+
+    st.markdown(
+        f"**Stato attuale scenario {idx}** → Gain: `{gain_cur:.1f}` · Loss: `{loss_cur:.1f}` · Team: `{len(current_team_ids)}` infermieri"
+    )
+
+    # ======================
+    # 🔁 PANNELLO SWAP MANUALE
+    # ======================
+    st.markdown("### 🔁 Sostituzione manuale di un infermiere")
+
+    if team.empty:
+        st.info("Team vuoto, impossibile sostituire.")
+    else:
+        team["Label"] = (
+            team["Nome"].astype(str)
+            + " "
+            + team["Cognome"].astype(str)
+            + " ("
+            + team["Struttura"].astype(str)
+            + f") [ID {team['ID'].astype(str)}]"
+        )
+        to_remove_options = team["Label"].tolist()
+        lbl_remove = st.selectbox(
+            "Infermiere da TOGLIERE dal nuovo reparto",
+            to_remove_options,
+            key=f"remove_{idx}"
+        )
+        label_to_id_team = dict(zip(team["Label"], team["ID"]))
+
+        candidates = remaining.copy()
+        if candidates.empty:
+            st.info("Nessun altro infermiere disponibile nei reparti DONOR per la sostituzione.")
+        else:
+            candidates["Label"] = (
+                candidates["Nome"].astype(str)
+                + " "
+                + candidates["Cognome"].astype(str)
+                + " ("
+                + candidates["Struttura"].astype(str)
+                + f") [ID {candidates['ID'].astype(str)}]"
+            )
+            add_options = candidates["Label"].tolist()
+            lbl_add = st.selectbox(
+                "Infermiere da INSERIRE nel nuovo reparto",
+                add_options,
+                key=f"add_{idx}"
+            )
+            label_to_id_cand = dict(zip(candidates["Label"], candidates["ID"]))
+
+            if st.button("✅ Applica sostituzione in questo scenario", key=f"swap_btn_{idx}"):
+                rm_id = label_to_id_team[lbl_remove]
+                add_id = label_to_id_cand[lbl_add]
+
+                new_ids = [i for i in current_team_ids if i != rm_id]
+                if add_id not in new_ids:
+                    new_ids.append(add_id)
+
+                st.session_state[override_key] = new_ids
+                st.success("Sostituzione applicata. Scenario aggiornato.")
+                st.experimental_rerun()
+
+    # aggiornamento team dopo eventuale sostituzione (senza aspettare prossimo loop)
+    current_team_ids = st.session_state.get(override_key, base_team_ids)
+    team = pool[pool["ID"].isin(current_team_ids)].copy()
+    remaining = pool[~pool["ID"].isin(current_team_ids)].copy()
+    gain_cur = float(team[dps_used].mean().mean())
+    loss_cur = float(max(0, baseline - remaining[dps_used].mean().mean())) if len(remaining) > 0 else baseline
+
+    st.markdown(
+        f"**Dopo eventuali sostituzioni** → Gain: `{gain_cur:.1f}` · Loss: `{loss_cur:.1f}` · Team: `{len(current_team_ids)}`"
+    )
+
+    # ===========================
+    # A) PROFILO DPS NUOVO REPARTO
+    # ===========================
     st.markdown("### 🟦 Profilo DPS del Nuovo Reparto")
 
+    new_profile = team[dps_used].mean()
     df_new = pd.DataFrame({"Dimensione": dps_used, "Valore": new_profile.values})
 
     chart_new = (
@@ -256,7 +384,9 @@ for idx, scen in enumerate(top3, start=1):
     )
     st.altair_chart(chart_new, use_container_width=True)
 
-    # Cluster mix nuovo reparto
+    # ===========================
+    # B) CLUSTER MIX NUOVO REPARTO
+    # ===========================
     st.markdown("### 🧬 Composizione Cluster — Nuovo Reparto")
 
     if "Cluster" in team.columns:
@@ -277,7 +407,9 @@ for idx, scen in enumerate(top3, start=1):
     else:
         st.info("Cluster non disponibili in questo dataset.")
 
-    # Team di scenario
+    # ===========================
+    # C) TEAM — LISTA INFERMIERI
+    # ===========================
     st.markdown("### 👥 Infermieri selezionati (Nuovo Reparto)")
 
     team_view = team[["ID", "Nome", "Cognome", "Struttura"] + dps_used].copy()
@@ -288,14 +420,14 @@ for idx, scen in enumerate(top3, start=1):
     )
 
     # ===========================
-    # 3) IMPATTO SUI REPARTI DONOR (LOSS)
+    # D) IMPATTO SUI REPARTI DONOR (LOSS)
     # ===========================
     st.markdown("### 📉 Impatto sui Reparti DONOR (Loss DPS)")
 
     loss_rows = []
     for rep in donor_sel:
         base_rep = pool[pool["Struttura"] == rep][dps_used].mean()
-        post_rep = pool[(pool["Struttura"] == rep) & (~pool["ID"].isin(scen["team_ids"]))][dps_used].mean()
+        post_rep = pool[(pool["Struttura"] == rep) & (~pool["ID"].isin(current_team_ids))][dps_used].mean()
         loss_vec = base_rep - post_rep
         loss_rows.append([rep] + list(loss_vec.values))
 
@@ -307,6 +439,7 @@ for idx, scen in enumerate(top3, start=1):
     )
 
     st.caption("Rossore maggiore = perdita più alta per quella dimensione nel reparto donor.")
+
 
 
 
