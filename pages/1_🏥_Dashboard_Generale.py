@@ -47,7 +47,7 @@ DIMENSIONS_ORDER = [
 
 COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
-BOX_COLOR = "#7b8f2a"  # verde Lombardia per boxplot
+BOX_FILL = "#00b050"  # verde Lombardia pieno per boxplot
 
 THRESH_LOW = 50
 THRESH_WARN = 70
@@ -214,7 +214,10 @@ with col_box1:
     if not global_long.empty:
         box_global = (
             alt.Chart(global_long)
-            .mark_boxplot(color=BOX_COLOR, outliers=False)  # verde, niente outlier
+            .mark_boxplot(
+                box={"fill": BOX_FILL, "stroke": "black"},
+                outliers=False,
+            )
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -230,7 +233,10 @@ with col_box2:
     if not local_long.empty:
         box_local = (
             alt.Chart(local_long)
-            .mark_boxplot(color=BOX_COLOR, outliers=False)  # stesso stile
+            .mark_boxplot(
+                box={"fill": BOX_FILL, "stroke": "black"},
+                outliers=False,
+            )
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -447,9 +453,6 @@ with c2:
 
 st.caption(
     "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
-    "Boxplot in verde Lombardia (#7b8f2a) senza outlier visibili. "
-    "Cluster: GMM con selezione K ottimale via BIC, visualizzato come Pie + barre 100% stacked. "
-    "Coverage & Alert: soglia ALERT <50, WARNING 50–70."
 )
 
 
