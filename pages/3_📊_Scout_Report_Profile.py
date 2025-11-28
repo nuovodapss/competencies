@@ -277,32 +277,6 @@ with c2:
 
 st.dataframe(best_df.drop(columns=["Etichetta"]), hide_index=True, use_container_width=True)
 
-# ----- (6) Clustering 3D (UMAP) con bordo nero -----
-st.markdown("### Visualizzazione 3D Clustering (UMAP)")
-# Colori cluster (plotly assegna palette; bordo nero via marker.line)
-umap_df = embedding_3d.merge(
-    df_dims[["ID", "Nome", "Cognome", "Struttura"]],
-    left_index=True, right_index=True, how="left"
-)
-umap_df["label"] = umap_df["Cognome"].astype(str) + " " + umap_df["Nome"].astype(str)
-
-fig3d = px.scatter_3d(
-    umap_df,
-    x="x", y="y", z="z",
-    color="Cluster",
-    hover_name="label",
-    hover_data={"Struttura": True, "x": False, "y": False, "z": False},
-)
-# bordo nero
-fig3d.update_traces(marker=dict(line=dict(width=1, color="black")))
-fig3d.update_layout(margin=dict(l=0, r=0, t=20, b=0), height=520)
-st.plotly_chart(fig3d, use_container_width=True)
-
-with st.expander("Dettagli modello (BIC e centroidi)"):
-    st.markdown("**BIC per K** (si sceglie il minimo):")
-    st.dataframe(clust_out["bic_table"].sort_values("K"), use_container_width=True)
-    st.markdown("**Centroidi cluster (medie 0–100 per dimensione):**")
-    st.dataframe(centroids_df, use_container_width=True)
 
 st.caption("Palette: rosso (valori bassi) → verde (alti); tutte le barre con bordo nero. Radar e 3D con bordo nero.")
 
