@@ -1,5 +1,5 @@
 # --------------------------------------------------------------
-# 1_🏥_Dashboard_Generale.py (MERGED DASHBOARD + KPI)
+# 1_Dashboard_Generale.py (MERGED DASHBOARD + KPI)
 # Dashboard generale DPS + KPI reparto/azienda
 #
 # Contenuti:
@@ -28,8 +28,8 @@ import plotly.express as px
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-st.set_page_config(page_title="🏥 Dashboard generale & KPI", page_icon="🏥", layout="wide")
-st.title("🏥 Dashboard generale & KPI — Dimensioni DPS")
+st.set_page_config(page_title=" Dashboard generale & KPI", page_icon="", layout="wide")
+st.title("Dashboard generale & KPI")
 
 # ---------------------------
 # Config colori DPS
