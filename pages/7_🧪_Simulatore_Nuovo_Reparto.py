@@ -1,45 +1,26 @@
-# =====================================================================
-# 7_🧪 NUOVO REPARTO — Simulatore Pareto Clinico
-# =====================================================================
+# ======================================================================
+# 🧪 SIMULATORE NUOVO REPARTO — VERSIONE FINALE RICHIESTA
+# ======================================================================
 
-import os, random
 import pandas as pd
 import numpy as np
 import streamlit as st
 import altair as alt
+from itertools import combinations
+import random
 
-from utils.data_loader import prepare_dataframe
-from utils.model_cluster import run_clustering
+st.set_page_config(page_title="🧪 Simulatore Nuovo Reparto", layout="wide")
 
+# ======================================================
+# ░░░ STILE COLORI DPS (STANDARD FINALE UNIFICATO) ░░░
+# ======================================================
+COLOR_SCALE = alt.Scale(
+    domain=[0,100],
+    range=["#d7191c","#1a9641"]  # Rosso → Verde fisso
+)
+BAR_BORDER={"stroke":"black","strokeWidth":1}
 
-# =====================================================================#
-# SETUP
-# =====================================================================#
-st.set_page_config(page_title="Simulatore Nuovo Reparto", page_icon="🧪", layout="wide")
-st.title("🧪 Simulatore Nuovo Reparto — Pianificazione Competenziale")
-
-
-# =====================================================================#
-# LOAD DATASET
-# =====================================================================#
-file = st.sidebar.file_uploader("Carica dataset competenze", type=["xlsx"])
-env = os.getenv("EXCEL_PATH","")
-
-if env:
-    df = pd.read_excel(env)
-elif file:
-    df = pd.read_excel(file)
-else:
-    st.warning("⬅ Carica Excel o definisci EXCEL_PATH")
-    st.stop()
-
-df_rec, df_std, df_dims = prepare_dataframe(df.copy())
-
-
-# =====================================================================#
-# DPS - FIXED
-# =====================================================================#
-DPS = [
+DIMENSIONS = [
     "Collaborazione e comunicazione",
     "Etica, Equità e Advocacy",
     "Evidence Based Practice (EBP)",
@@ -47,160 +28,192 @@ DPS = [
     "Educazione",
     "Presa in carico e pianificazione dell'assistenza",
     "Sicurezza e qualità delle cure",
-    "Sviluppo professionale"
+    "Sviluppo professionale",
 ]
 
-
-# =====================================================================#
-# PARAMETRI SIMULAZIONE PARETO
-# =====================================================================#
-st.sidebar.markdown("### ⚙ Parametri")
-structures = sorted(df_dims.Struttura.dropna().unique())
-donor = st.sidebar.multiselect("Reparti donor", structures, default=structures)
-
-pool = df_dims[df_dims.Struttura.isin(donor)]
-IDs = list(pool.ID.unique())
-
-n_sel = st.sidebar.slider("N infermieri nel nuovo reparto", 2, min(25,len(IDs)), 8)
-ITER  = st.sidebar.slider("MonteCarlo iterazioni", 1000,20000,6000)
-
-if not st.sidebar.button("🚀 Genera scenari"):
+# ======================================================
+# 📥 CARICAMENTO DATI
+# ======================================================
+uploaded = st.sidebar.file_uploader("Carica dataset DPS (.xlsx)", type=["xlsx"])
+if uploaded is None:
+    st.warning("Carica il file per procedere ⬅️")
     st.stop()
 
+df = pd.read_excel(uploaded)
 
-# =====================================================================#
-# CLUSTER MODELLING
-# =====================================================================#
-cluster = run_clustering(df_dims.copy(), DPS)
-df_dims["Cluster"] = cluster["labels"]
-pool = df_dims[df_dims.Struttura.isin(donor)]
+st.title("🧪 Simulatore apertura Nuovo Reparto — Modalità Ottimizzata")
 
+# ======================================================
+# PARAMETRI SIMULAZIONE
+# ======================================================
+st.sidebar.subheader("Parametri")
 
-# =====================================================================#
-# MONTE-CARLO SEARCH + PARETO
-# =====================================================================#
-baseline = pool[DPS].mean().mean()
-solutions=[]
-progress=st.progress(0)
+# Selezione reparti donor
+donors = st.sidebar.multiselect("Reparti Donor", sorted(df["Struttura"].unique()))
+if len(donors)==0:
+    st.stop()
 
-for i in range(ITER):
-    sub=set(random.sample(IDs, n_sel))
-    sel=pool[pool.ID.isin(sub)]
-    rem=pool[~pool.ID.isin(sub)]
-    gain = sel[DPS].mean().mean()
-    loss = max(0,baseline-rem[DPS].mean().mean())
-    solutions.append((gain,loss,sub))
-    progress.progress((i+1)/ITER)
+df_donor = df[df["Struttura"].isin(donors)].copy()
 
+N = st.sidebar.slider("Infermiere da spostare", 3,50,10)
+ITER = st.sidebar.slider("Monte-Carlo iterazioni", 1000,20000,4000,step=1000)
 
-def dominated(a,b):
-    return b[0]>=a[0] and b[1]<=a[1] and (b[0]>a[0] or b[1]<a[1])
+# ======================================================
+# GENERAZIONE SCENARI MONTE CARLO
+# ======================================================
+@st.cache_data
+def simulate(df,N,it):
+    scen=[]
+    for i in range(it):
+        team=df.sample(N)
+        new=team[DIMENSIONS].mean().mean()
+        origin=df.drop(team.index)[DIMENSIONS].mean().mean()  
+        loss=df[DIMENSIONS].mean().mean()-origin
+        scen.append({
+            "team":team,
+            "gain":new,
+            "loss":loss
+        })
+    return pd.DataFrame(scen)
 
-pareto=[s for s in solutions if not any(dominated(s,p) for p in solutions if p!=s)]
+st.sidebar.markdown("---")
+if st.sidebar.button("🚀 Genera scenari Pareto"):
+    scenarios=simulate(df_donor,N,ITER)
 
-top = sorted(pareto,key=lambda x:(-x[0],x[1]))[:3]  # pick best 3 clean
+    # Pareto extraction → best gain/min loss
+    pareto=[]
+    for i,row in scenarios.iterrows():
+        dominated=False
+        for j,row2 in scenarios.iterrows():
+            if row2["gain"]>=row["gain"] and row2["loss"]<=row["loss"] and (row2["gain"]>row["gain"] or row2["loss"]<row["loss"]):
+                dominated=True
+                break
+        if not dominated:
+            pareto.append(row)
 
+    pareto=pd.DataFrame(pareto).sort_values("gain",ascending=False).reset_index(drop=True)
+    st.session_state["PARETO"]=pareto
 
-# =====================================================================#
-# 1) TESTO SCENARI SINTETICO
-# =====================================================================#
-st.subheader("📌 Scenari identificati")
+# ======================================================
+# SEZIONE OUTPUT
+# ======================================================
+if "PARETO" not in st.session_state:
+    st.stop()
 
-for i,(g,l,ids) in enumerate(top,1):
-    st.write(f"**Scenario {i} → Gain:{g:.1f} | Loss:{l:.1f} | Team:{len(ids)}**")
+pareto=st.session_state["PARETO"]
 
+st.header("🔥 Scenari individuati")
+st.write(f"💡 Sono stati trovati **{len(pareto)} scenari efficienti**")
 
-# =====================================================================#
-# 2) PARETO FRONTIER
-# =====================================================================#
-st.subheader("📈 Pareto Frontier")
-
-dfp=pd.DataFrame([{"Gain":g,"Loss":l} for g,l,_ in pareto])
-dfh=pd.DataFrame([{"Gain":g,"Loss":l} for g,l,_ in top])
-
+# ========= PARETO PLOT =========
 chart=(
-    alt.Chart(dfp).mark_circle(size=30,opacity=.3).encode(x="Gain",y="Loss") +
-    alt.Chart(dfh).mark_circle(size=200,stroke="black").encode(x="Gain",y="Loss")
+    alt.Chart(pareto)
+    .mark_circle(size=120)
+    .encode(
+        x=alt.X("gain:Q",title="GAIN nuovo reparto"),
+        y=alt.Y("loss:Q",title="LOSS strutture donor"),
+        color=alt.value("#1a9641")
+    )
 )
 st.altair_chart(chart,use_container_width=True)
 
+# AUTO-SCELTA MIGLIORI X SCENARI
+TOP=pareto.head(5)
+st.subheader("🏆 Migliori scenari disponibili")
+for i,row in TOP.iterrows():
+    st.markdown(f"### **Scenario {i+1} → Gain:** `{row['gain']:.1f}` | **Loss:** `{row['loss']:.1f}`")
 
+# ======================================================
+# SCENARIO SELEZIONATO
+# ======================================================
+sel=st.selectbox("Seleziona scenario",range(len(pareto)))
+team=pareto.loc[sel,"team"]
 
-# =====================================================================#
-# 3) ANALISI SCENARIO — UNO per volta
-# =====================================================================#
-for i,(gain,loss,ids) in enumerate(top,1):
+st.markdown(f"## 🟦 Nuovo reparto — Scenario {sel+1}")
 
-    st.markdown("---")
-    st.markdown(f"## 🔥 SCENARIO {i} — Nuovo Reparto")
+# ======================================================
+# 🔷 1) DPS NUOVO REPARTO PRE VS POST (VISTA UNICA FINALE)
+# ======================================================
+pre=df_donor[DIMENSIONS].mean()
+post=df_donor.drop(team.index)[DIMENSIONS].mean()
+new=team[DIMENSIONS].mean()
 
-    sel = pool[pool.ID.isin(ids)]
-    new = sel[DPS].mean()
+plot=pd.DataFrame({
+    "Dimensione":DIMENSIONS,
+    "Pre Donor":pre.values,
+    "Post Donor":post.values,
+    "Nuovo Reparto":new.values
+})
 
+st.subheader("📊 DPS del Nuovo Reparto con confronto Pre-Post Donor")
 
-    # =================================================================#
-    # A) PROFILO NUOVO REPARTO — GRAFICO DPS (SOLO NUOVO REPARTO)
-    # =================================================================#
-    st.markdown("### 🟦 Profilo DPS del Nuovo Reparto")
+df_long=plot.melt("Dimensione",var_name="Stato",value_name="Valore")
 
-    df_new=pd.DataFrame({"DPS":DPS,"Valore":new}).set_index("DPS")
-    st.dataframe(df_new.style.background_gradient(cmap="RdYlGn"),use_container_width=True)
+chart_dps=(
+    alt.Chart(df_long)
+    .mark_bar(**BAR_BORDER)
+    .encode(
+        x=alt.X("Valore:Q", title="0-100", scale=alt.Scale(domain=[0,100])),
+        y=alt.Y("Dimensione:N", sort=DIMENSIONS),
+        color=alt.Color("Valore:Q", scale=COLOR_SCALE, legend=None),
+        column=alt.Column("Stato:N", header=alt.Header(labelFontSize=14))
+    )
+    .properties(height=300)
+)
 
-    chart_new=(
-        alt.Chart(df_new.reset_index())
-        .mark_bar(stroke="black",strokeWidth=1)
+st.altair_chart(chart_dps,use_container_width=True)
+
+# ======================================================
+# 🔶 2) CLUSTER NUOVO REPARTO — PIE
+# ======================================================
+st.subheader("🧬 Composizione Cluster del nuovo reparto")
+
+if "Cluster" in team:
+    pie=team["Cluster"].value_counts(normalize=True)*100
+    pie_df=pd.DataFrame({"Cluster":pie.index,"Perc":pie.values})
+    pie_chart=(
+        alt.Chart(pie_df)
+        .encode(theta="Perc:Q",color="Cluster:N",tooltip=["Cluster","Perc"])
+        .mark_arc(stroke="black")
+    )
+    st.altair_chart(pie_chart,use_container_width=True)
+
+# ======================================================
+# 🔻 3) IMPATTO SUI REPATRI DONOR — PERDITE DPS %
+# ======================================================
+st.header("📉 Impatto sui Reparti Donor")
+
+for rep in donors:
+    base=df[df["Struttura"]==rep]
+    after=base[~base.index.isin(team.index)]
+    st.markdown(f"### 🏥 {rep}")
+
+    d_pre=base[DIMENSIONS].mean()
+    d_post=after[DIMENSIONS].mean()
+    loss=(d_post-d_pre)
+
+    df_plot=pd.DataFrame({
+        "Dimensione":DIMENSIONS,
+        "Pre":d_pre.values,
+        "Post":d_post.values,
+        "Delta%":loss.values
+    })
+
+    df_pp=df_plot.melt("Dimensione",value_vars=["Pre","Post"],var_name="Stato",value_name="Valore")
+
+    chart_pp=(
+        alt.Chart(df_pp)
+        .mark_bar(**BAR_BORDER)
         .encode(
-            y=alt.Y("DPS:N",sort=DPS),
-            x=alt.X("Valore:Q",scale=alt.Scale(domain=[0,100])),
-            color=alt.Color("Valore:Q",scale=alt.Scale(scheme="redyellowgreen")),
-            tooltip=["DPS","Valore"]
-        ).properties(height=45*len(DPS))
+            x=alt.X("Valore:Q", scale=alt.Scale(domain=[0,100])),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS),
+            color=alt.Color("Valore:Q", scale=COLOR_SCALE, legend=None),
+        )
     )
-    st.altair_chart(chart_new,use_container_width=True)
+    st.altair_chart(chart_pp,use_container_width=True)
 
-
-
-    # =================================================================#
-    # B) CLUSTER TEAM
-    # =================================================================#
-    st.markdown("### 🧬 Composizione Cluster Nuovo Reparto")
-
-    pie=sel["Cluster"].value_counts(normalize=True).reset_index()
-    pie.columns=["Cluster","Perc"]
-
-    st.altair_chart(
-        alt.Chart(pie).mark_arc(stroke="black")
-            .encode(theta="Perc:Q",color="Cluster:N",tooltip=["Cluster","Perc"])
-            .properties(width=320,height=320),
-        use_container_width=True
-    )
-
-
-    # =================================================================#
-    # C) LISTA INFERMIERI SELEZIONATI
-    # =================================================================#
-    st.markdown("### 👥 Team assegnato")
-
-    df_team = sel[["ID","Nome","Cognome","Struttura","Cluster"]+DPS].copy()
-    df_team["Media DPS"] = df_team[DPS].mean(axis=1)
-
-    st.dataframe(df_team.sort_values("Media DPS",ascending=False),use_container_width=True)
-
-
-
-    # =================================================================#
-    # D) IMPATTO SU REPARTI DONOR (LOSS)
-    # =================================================================#
-    st.markdown("### 📉 Impatto sui reparti donor")
-
-    rows=[]
-    for rep in donor:
-        base=pool[pool.Struttura==rep][DPS].mean()
-        post=pool[(pool.Struttura==rep)&(~pool.ID.isin(ids))][DPS].mean()
-        rows.append([rep]+list((base-post).values))
-
-    df_loss=pd.DataFrame(rows,columns=["Reparto"]+DPS).set_index("Reparto")
-    st.dataframe(df_loss.style.background_gradient(cmap="Reds"),use_container_width=True)
+    st.dataframe(df_plot.round(1),use_container_width=True)
+    st.markdown("---")
 
 
 
