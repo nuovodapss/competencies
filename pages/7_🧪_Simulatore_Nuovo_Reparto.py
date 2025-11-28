@@ -304,41 +304,46 @@ for idx, scen in enumerate(top3, start=1):
     if team.empty:
         st.info("Team vuoto, impossibile sostituire.")
     else:
+        # Label nel formato: (ID Nome Cognome, Struttura)
         team["Label"] = (
-            team["Nome"].astype(str)
+            team["ID"].astype(str)
+            + " "
+            + team["Nome"].astype(str)
             + " "
             + team["Cognome"].astype(str)
-            + " ("
+            + ", "
             + team["Struttura"].astype(str)
-            + f") [ID {team['ID'].astype(str)}]"
         )
         to_remove_options = team["Label"].tolist()
+        label_to_id_team = dict(zip(team["Label"], team["ID"]))
+
         lbl_remove = st.selectbox(
             "Infermiere da TOGLIERE dal nuovo reparto",
             to_remove_options,
             key=f"remove_{idx}"
         )
-        label_to_id_team = dict(zip(team["Label"], team["ID"]))
 
         candidates = remaining.copy()
         if candidates.empty:
             st.info("Nessun altro infermiere disponibile nei reparti DONOR per la sostituzione.")
         else:
             candidates["Label"] = (
-                candidates["Nome"].astype(str)
+                candidates["ID"].astype(str)
+                + " "
+                + candidates["Nome"].astype(str)
                 + " "
                 + candidates["Cognome"].astype(str)
-                + " ("
+                + ", "
                 + candidates["Struttura"].astype(str)
-                + f") [ID {candidates['ID'].astype(str)}]"
             )
             add_options = candidates["Label"].tolist()
+            label_to_id_cand = dict(zip(candidates["Label"], candidates["ID"]))
+
             lbl_add = st.selectbox(
                 "Infermiere da INSERIRE nel nuovo reparto",
                 add_options,
                 key=f"add_{idx}"
             )
-            label_to_id_cand = dict(zip(candidates["Label"], candidates["ID"]))
 
             if st.button("✅ Applica sostituzione in questo scenario", key=f"swap_btn_{idx}"):
                 rm_id = label_to_id_team[lbl_remove]
@@ -350,9 +355,9 @@ for idx, scen in enumerate(top3, start=1):
 
                 st.session_state[override_key] = new_ids
                 st.success("Sostituzione applicata. Scenario aggiornato.")
-                st.experimental_rerun()
+                st.rerun()  # 🔥 nuovo rerun corretto
 
-    # aggiornamento team dopo eventuale sostituzione (senza aspettare prossimo loop)
+    # aggiornamento team dopo eventuale sostituzione (se non si è già fatto rerun)
     current_team_ids = st.session_state.get(override_key, base_team_ids)
     team = pool[pool["ID"].isin(current_team_ids)].copy()
     remaining = pool[~pool["ID"].isin(current_team_ids)].copy()
