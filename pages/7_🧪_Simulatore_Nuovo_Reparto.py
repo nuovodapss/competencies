@@ -193,7 +193,184 @@ def bar_pre_post(df_vals, y_label="DPS", title=""):
             x=alt.X("Valore:Q", title="Valore medio (0–100)", scale=alt.Scale(domain=[0, 100])),
             y=alt.Y(f"{y_label}:N", sort=df_vals[y_label].tolist()),
             color=alt.Color("Stato:N"),
-            xOffset="Stato:N
+            xOffset="Stato:N",  # BARRE AFFIANCATE
+            tooltip=[y_label, "Stato", "Valore"]
+        )
+        .properties(title=title, height=40 * len(df_vals))
+    )
+    return chart
 
+# --------------------------------------------------------------
+# 3) LOOP SCENARI — NUOVO REPARTO + ANALISI PER REPARTO DONOR
+# --------------------------------------------------------------
+for idx, (gain, loss, team_ids) in enumerate(TOP, start=1):
+
+    st.markdown("---")
+    st.markdown(f"## 🔥 Scenario {idx} — Gain: **{gain:.1f}** | Loss: **{loss:.1f}** | Team: **{len(team_ids)}**")
+
+    sel = pool[pool["ID"].isin(team_ids)]
+    rem = pool[~pool["ID"].isin(team_ids)]
+
+    # === NUOVO REPARTO: PRE / POST / NUOVO su TUTTI I DONOR ===
+    pre_all  = pool[DPS].mean()
+    post_all = rem[DPS].mean()
+    new_all  = sel[DPS].mean()
+
+    df_dps = pd.DataFrame({
+        "DPS": DPS,
+        "Pre": pre_all.values,
+        "Post": post_all.values,
+        "Nuovo": new_all.values
+    })
+
+    col1, col2 = st.columns([2, 1])
+
+    with col1:
+        st.markdown("### 🧩 Competenze Nuovo Reparto (aggregato su tutti i donor)")
+
+        if view_mode.startswith("🔷"):
+            long = df_dps.melt("DPS", var_name="Stato", value_name="Valore")
+
+            chart = (
+                alt.Chart(long)
+                .mark_bar(stroke="black", strokeWidth=1)
+                .encode(
+                    y=alt.Y("DPS:N", sort=DPS),
+                    x=alt.X("Valore:Q", title="Valore medio (0–100)", scale=alt.Scale(domain=[0, 100])),
+                    color=alt.Color("Stato:N", scale=alt.Scale(
+                        domain=["Pre", "Post", "Nuovo"],
+                        range=["#d7191c", "#fdae61", "#1a9641"]  # rosso → arancio → verde
+                    )),
+                    xOffset="Stato:N",
+                    tooltip=["DPS", "Stato", "Valore"]
+                )
+                .properties(height=45 * len(DPS))
+            )
+            st.altair_chart(chart, use_container_width=True)
+        else:
+            # Heatmap stile rosso→verde
+            mat = df_dps.set_index("DPS")[["Pre", "Post", "Nuovo"]]
+            st.dataframe(
+                mat.style.background_gradient(cmap="RdYlGn"),
+                use_container_width=True
+            )
+
+    with col2:
+        st.markdown("### 🧬 Cluster mix Nuovo Reparto (team selezionato)")
+        pie_data = sel["Cluster"].value_counts(normalize=True).reset_index()
+        pie_data.columns = ["Cluster", "Perc"]
+
+        if len(pie_data) == 0:
+            st.info("Nessun cluster disponibile (team vuoto).")
+        else:
+            pie = (
+                alt.Chart(pie_data)
+                .mark_arc(stroke="black", strokeWidth=1)
+                .encode(
+                    theta="Perc:Q",
+                    color="Cluster:N",
+                    tooltip=["Cluster", "Perc"]
+                )
+                .properties(width=250, height=250)
+            )
+            st.altair_chart(pie, use_container_width=True)
+
+    # ----------------------------------------------------------
+    # ANALISI PER REPARTO DONOR (menu a tendina)
+    # ----------------------------------------------------------
+    st.markdown("### 🏥 Analisi per singolo reparto DONOR")
+
+    donor_list = sorted(pool["Struttura"].dropna().unique())
+    selected_rep = st.selectbox(
+        "Seleziona reparto donor da analizzare",
+        donor_list,
+        key=f"rep_select_{idx}"
+    )
+
+    rep_base = pool[pool["Struttura"] == selected_rep]
+    rep_pre  = rep_base[DPS].mean()
+    rep_post = rep_base[~rep_base["ID"].isin(team_ids)][DPS].mean()
+
+    # 1) BARRE PRE vs POST per DPS in quel reparto
+    st.markdown(f"#### 📊 Competenze DPS nel reparto **{selected_rep}** (Pre vs Post)")
+
+    rep_vals = pd.DataFrame({
+        "DPS": DPS,
+        "Pre": rep_pre.values,
+        "Post": rep_post.values
+    })
+    chart_rep = bar_pre_post(rep_vals, y_label="DPS", title=f"Reparto {selected_rep} — Pre vs Post")
+    st.altair_chart(chart_rep, use_container_width=True)
+
+    # 2) LOSS PER DPS (pre - post) per quel reparto
+    st.markdown("#### 📉 Loss DPS nel reparto selezionato (punti 0–100 persi)")
+
+    loss_rep = rep_pre - rep_post
+    df_loss_rep = pd.DataFrame({"DPS": DPS, "Loss": loss_rep.values})
+
+    chart_loss = (
+        alt.Chart(df_loss_rep)
+        .mark_bar(stroke="black", strokeWidth=1)
+        .encode(
+            x=alt.X("Loss:Q", title="Punti persi (Pre - Post)"),
+            y=alt.Y("DPS:N", sort=DPS),
+            color=alt.Color("Loss:Q", scale=alt.Scale(scheme="Reds")),
+            tooltip=["DPS", "Loss"]
+        )
+        .properties(height=40 * len(DPS))
+    )
+    st.altair_chart(chart_loss, use_container_width=True)
+
+    # 3) CLUSTER MIX PRE vs POST nel reparto selezionato (barre affiancate)
+    st.markdown("#### 🧬 Cluster mix reparto (Pre vs Post)")
+
+    pre_cl = rep_base["Cluster"].value_counts(normalize=True) * 100
+    post_cl = rep_base[~rep_base["ID"].isin(team_ids)]["Cluster"].value_counts(normalize=True) * 100
+
+    clusters_all = sorted(set(pre_cl.index).union(post_cl.index))
+    df_cl = pd.DataFrame({
+        "Cluster": clusters_all,
+        "Pre": [pre_cl.get(c, 0) for c in clusters_all],
+        "Post": [post_cl.get(c, 0) for c in clusters_all]
+    })
+
+    df_cl_long = df_cl.melt("Cluster", var_name="Stato", value_name="Perc")
+
+    chart_cl = (
+        alt.Chart(df_cl_long)
+        .mark_bar(stroke="black", strokeWidth=1)
+        .encode(
+            x=alt.X("Perc:Q", title="% sul reparto", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("Cluster:N"),
+            color=alt.Color("Stato:N"),
+            xOffset="Stato:N",  # BARRE AFFIANCATE per cluster
+            tooltip=["Cluster", "Stato", "Perc"]
+        )
+        .properties(height=40 * len(clusters_all))
+    )
+    st.altair_chart(chart_cl, use_container_width=True)
+
+    # ----------------------------------------------------------
+    # CRUSCOTTO LOSS TUTTI I REPARTI DONOR (per questo scenario)
+    # ----------------------------------------------------------
+    st.markdown("### 📊 Cruscotto Loss per TUTTI i reparti Donor (scenario corrente)")
+
+    rows = []
+    for rep in donor_list:
+        base = pool[pool["Struttura"] == rep]
+        pre_rep = base[DPS].mean()
+        post_rep = base[~base["ID"].isin(team_ids)][DPS].mean()
+        loss_vec = pre_rep - post_rep
+        rows.append([rep] + list(loss_vec.values))
+
+    df_loss_all = pd.DataFrame(rows, columns=["Reparto"] + DPS)
+    df_loss_all = df_loss_all.set_index("Reparto")
+
+    st.dataframe(
+        df_loss_all.style.background_gradient(cmap="Reds"),
+        use_container_width=True
+    )
+
+    st.caption("Colore più rosso = maggiore perdita di punti DPS (0–100) nel reparto.")
 
 
