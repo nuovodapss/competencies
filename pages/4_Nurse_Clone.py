@@ -10,7 +10,7 @@
 #  - Output: ranking (Nome, Struttura, Similarity 0–100), barre palette Lombardia
 #  - Comparison:
 #       • Radar 8 dimensioni (target vs comparato)
-#       • SOTTO: barre confronto sulle dimensioni DPS (non più singole competenze)
+#       • SOTTO: due grafici a barre affiancati (Target / Comparato) sulle dimensioni DPS
 # --------------------------------------------------------------
 
 import os
@@ -39,9 +39,12 @@ DIMENSIONS_ORDER = [
     "Sviluppo professionale",
 ]
 
-# Palette Lombardia (monocromatico verde) + bordo nero
+# Palette Lombardia (monocromatico verde) per similarità + bordo nero
 GREEN_SCALE = alt.Scale(domain=[0, 100], range=["#eaf7ec", "#5ca36a", "#348d45", "#1f552a"])
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
+
+# Palette DPS (rosso -> verde 0–100) per le dimensioni
+COLOR_DPS = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
 
 # -------------------- Sorgente dati --------------------
 excel_env = os.getenv("EXCEL_PATH", "").strip()
@@ -217,9 +220,19 @@ default_labels = (
     + " "
     + ranking["Nome"].astype(str)
     + " ("
+    + ranking["Struttura"].astypestr()
+    + ")"
+)
+# fix: use astype(str) correctly
+default_labels = (
+    ranking["Cognome"].astype(str)
+    + " "
+    + ranking["Nome"].astype(str)
+    + " ("
     + ranking["Struttura"].astype(str)
     + ")"
 )
+
 compare_choice = st.selectbox(
     "Scegli infermiere da confrontare",
     bars_df["Etichetta"].tolist() if len(bars_df) else default_labels.tolist(),
@@ -275,57 +288,72 @@ radar_fig.update_layout(
 
 st.plotly_chart(radar_fig, use_container_width=True)
 
-# -------------------- SOTTO: Barre confronto DIMENSIONI DPS --------------------
+# -------------------- SOTTO: DUE GRAFICI A BARRE AFFIANCATI (Target / Comparato) --------------------
 st.markdown("#### Confronto dimensioni DPS (Target vs Comparato)")
 
-dims_cmp = pd.DataFrame(
+dims_target = pd.DataFrame(
     {
         "Dimensione": DIMS_USED,
-        "Target": [float(row_target_dims[d]) for d in DIMS_USED],
-        "Comparato": [float(row_compare_dims[d]) for d in DIMS_USED],
+        "Score": [float(row_target_dims[d]) for d in DIMS_USED],
+    }
+)
+dims_compare = pd.DataFrame(
+    {
+        "Dimensione": DIMS_USED,
+        "Score": [float(row_compare_dims[d]) for d in DIMS_USED],
     }
 )
 
-dims_long = dims_cmp.melt(
-    id_vars="Dimensione",
-    value_vars=["Target", "Comparato"],
-    var_name="Persona",
-    value_name="Score",
-)
+col_t, col_c = st.columns(2)
 
-# palette per Persona: Target (verde scuro), Comparato (verde medio)
-color_scale_persona = alt.Scale(
-    domain=["Target", "Comparato"],
-    range=["#1f552a", "#5ca36a"],
-)
-
-dims_chart = (
-    alt.Chart(dims_long)
-    .mark_bar(**BAR_BORDER)
-    .encode(
-        y=alt.Y("Dimensione:N", sort=DIMS_USED, title=None),
-        x=alt.X(
-            "Score:Q",
-            title="Score 0–100",
-            scale=alt.Scale(domain=[0, 100]),
-        ),
-        color=alt.Color(
-            "Persona:N",
-            scale=color_scale_persona,
-            legend=alt.Legend(title=None),
-        ),
-        tooltip=[
-            alt.Tooltip("Dimensione:N"),
-            alt.Tooltip("Persona:N"),
-            alt.Tooltip("Score:Q", format=".1f"),
-        ],
+with col_t:
+    st.markdown("**Target**")
+    chart_target = (
+        alt.Chart(dims_target)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            y=alt.Y("Dimensione:N", sort=DIMS_USED, title=None),
+            x=alt.X(
+                "Score:Q",
+                title="Score 0–100",
+                scale=alt.Scale(domain=[0, 100]),
+            ),
+            color=alt.Color("Score:Q", scale=COLOR_DPS, legend=None),
+            tooltip=[
+                alt.Tooltip("Dimensione:N"),
+                alt.Tooltip("Score:Q", format=".1f"),
+            ],
+        )
+        .properties(height=320)
     )
-    .properties(height=320)
-)
+    st.altair_chart(chart_target, use_container_width=True)
 
-st.altair_chart(dims_chart, use_container_width=True)
+with col_c:
+    st.markdown("**Comparato**")
+    chart_compare = (
+        alt.Chart(dims_compare)
+        .mark_bar(**BAR_BORDER)
+        .encode(
+            y=alt.Y("Dimensione:N", sort=DIMS_USED, title=None),
+            x=alt.X(
+                "Score:Q",
+                title="Score 0–100",
+                scale=alt.Scale(domain=[0, 100]),
+            ),
+            color=alt.Color("Score:Q", scale=COLOR_DPS, legend=None),
+            tooltip=[
+                alt.Tooltip("Dimensione:N"),
+                alt.Tooltip("Score:Q", format=".1f"),
+            ],
+        )
+        .properties(height=320)
+    )
+    st.altair_chart(chart_compare, use_container_width=True)
 
 st.caption(
     "Similarity calcolata SOLO sulle competenze selezionate. "
+    "Sotto il radar, due grafici a barre affiancati mostrano le dimensioni DPS di Target e Comparato "
+    "con heatmap rosso→verde (0–100) e bordo nero."
 )
+
 
