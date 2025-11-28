@@ -3,17 +3,18 @@
 # Dashboard generale DPS + KPI reparto/azienda
 #
 # Contenuti:
-#  A) Medie di reparto per dimensione (sample filtrato)
-#  B) Medie aziendali per dimensione (tutti i reparti)
+#  A) Medie aziendali per dimensione (Ospedale intero)
+#  B) Medie di reparto per dimensione (sample filtrato)
 #  C) KPI avanzati:
-#     - Distribuzione globale (boxplot) + posizione reparto
-#     - Percentili per dimensione (reparto vs azienda)
-#     - Cluster mix (GMM) globale e locale
+#     1) Boxplot distribuzione Ospedale e Sample filtrato (separati)
+#     2) Percentili globali della media del sample filtrato
+#     3) Cluster mix (GMM) globale e locale
 #
 # Note:
 #  - Usa data_loader.prepare_dataframe → df_recoded, df_std, df_dims
 #  - df_dims contiene prime 4 colonne identità + 8 colonne dimensioni 0–100
 #  - Palette: rosso (0) → verde (100), barre con bordo nero
+#  - X SEMPRE bloccata su 0–100
 # --------------------------------------------------------------
 
 import os
@@ -25,7 +26,7 @@ import altair as alt
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-st.set_page_config(page_title="🏥 Dashboard + KPI DPS", page_icon="🏥", layout="wide")
+st.set_page_config(page_title="🏥 Dashboard generale & KPI", page_icon="🏥", layout="wide")
 st.title("🏥 Dashboard generale & KPI — Dimensioni DPS")
 
 # ---------------------------
@@ -44,9 +45,6 @@ DIMENSIONS_ORDER = [
 
 COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
-
-THRESH_LOW = 50
-THRESH_WARN = 70
 
 # ---------------------------
 # Sorgente dati
@@ -96,6 +94,7 @@ with st.sidebar:
     strutture = sorted(df_dims["Struttura"].dropna().unique().tolist())
     struttura_sel = st.multiselect("Struttura (vuoto = tutte)", strutture, default=[])
 
+# Vista filtrata (reparto) e vista globale (ospedale)
 if struttura_sel:
     view = df_dims[df_dims["Struttura"].isin(struttura_sel)].copy()
 else:
@@ -105,62 +104,36 @@ if view.empty:
     st.error("Nessun dato per i filtri selezionati.")
     st.stop()
 
-# Per confronto globale
 global_view = df_dims.copy()
 
-# ---------------------------
-# A) Medie di reparto per Dimensione (sample filtrato)
-# ---------------------------
-st.subheader("A) Medie di reparto per Dimensione (sample filtrato)")
-
-overview_local = []
-for dim in DIMENSIONS_ORDER:
-    if dim in view.columns:
-        overview_local.append({"Dimensione": dim, "Media": float(view[dim].mean())})
-ov_local_df = pd.DataFrame(overview_local)
-
-if not ov_local_df.empty:
-    chart_local = (
-        alt.Chart(ov_local_df)
-        .mark_bar(**BAR_BORDER)
-        .encode(
-            x=alt.X("Media:Q", title="Media 0–100", scale=alt.Scale(domain=[0, 100])),
-            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
-            color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None),
-            tooltip=[
-                alt.Tooltip("Dimensione:N"),
-                alt.Tooltip("Media:Q", format=".1f"),
-            ],
-        )
-        .properties(height=320)
-    )
-    st.altair_chart(chart_local, use_container_width=True)
-
-st.dataframe(
-    ov_local_df.assign(Media=ov_local_df["Media"].round(1)),
-    hide_index=True,
-    use_container_width=True,
-)
-
-# ---------------------------
-# B) Medie aziendali per Dimensione (tutto il dataset)
-# ---------------------------
-st.subheader("B) Medie aziendali per Dimensione (tutta l'azienda)")
-
+# ------------------------------------------------------
+# PRE-CALCOLO MEDIE GLOBALI E LOCALI
+# ------------------------------------------------------
 overview_global = []
+overview_local = []
+
 for dim in DIMENSIONS_ORDER:
     if dim in global_view.columns:
         overview_global.append({"Dimensione": dim, "Media": float(global_view[dim].mean())})
-ov_global_df = pd.DataFrame(overview_global)
+    if dim in view.columns:
+        overview_local.append({"Dimensione": dim, "Media": float(view[dim].mean())})
 
-cols_AB = st.columns([2, 1])
-with cols_AB[0]:
+ov_global_df = pd.DataFrame(overview_global)
+ov_local_df = pd.DataFrame(overview_local)
+
+# ---------------------------
+# A) Medie aziendali per Dimensione (Ospedale intero)
+# ---------------------------
+st.subheader("A) Medie aziendali per Dimensione (Ospedale intero)")
+
+cols_A = st.columns([2, 1])
+with cols_A[0]:
     if not ov_global_df.empty:
         chart_global = (
             alt.Chart(ov_global_df)
             .mark_bar(**BAR_BORDER)
             .encode(
-                x=alt.X("Media:Q", title="Media 0–100 (azienda)", scale=alt.Scale(domain=[0, 100])),
+                x=alt.X("Media:Q", title="Media 0–100 (Ospedale)", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
                 color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None),
                 tooltip=[
@@ -171,7 +144,8 @@ with cols_AB[0]:
             .properties(height=320)
         )
         st.altair_chart(chart_global, use_container_width=True)
-with cols_AB[1]:
+
+with cols_A[1]:
     if not ov_global_df.empty:
         st.dataframe(
             ov_global_df.assign(Media=ov_global_df["Media"].round(1)),
@@ -179,15 +153,49 @@ with cols_AB[1]:
             use_container_width=True,
         )
 
+# ---------------------------
+# B) Medie di reparto per Dimensione (sample filtrato)
+# ---------------------------
+st.subheader("B) Medie di reparto per Dimensione (sample filtrato)")
+
+cols_B = st.columns([2, 1])
+with cols_B[0]:
+    if not ov_local_df.empty:
+        chart_local = (
+            alt.Chart(ov_local_df)
+            .mark_bar(**BAR_BORDER)
+            .encode(
+                x=alt.X("Media:Q", title="Media 0–100 (sample filtrato)", scale=alt.Scale(domain=[0, 100])),
+                y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+                color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None),
+                tooltip=[
+                    alt.Tooltip("Dimensione:N"),
+                    alt.Tooltip("Media:Q", format=".1f"),
+                ],
+            )
+            .properties(height=320)
+        )
+        st.altair_chart(chart_local, use_container_width=True)
+
+with cols_B[1]:
+    if not ov_local_df.empty:
+        st.dataframe(
+            ov_local_df.assign(Media=ov_local_df["Media"].round(1)),
+            hide_index=True,
+            use_container_width=True,
+        )
+
 st.markdown("---")
 
 # ===========================
-# C) KPI avanzati (merge contenuti KPI_Cruscotto)
+# C) KPI avanzati (EX KPI_Cruscotto)
 # ===========================
 st.subheader("C) KPI avanzati su dimensioni DPS")
 
-# 1) Distribuzione globale (boxplot) + posizione reparto selezionato
-st.markdown("#### 1) Distribuzione globale e posizione del sample filtrato")
+# ------------------------------------------------------
+# 1) BOXplot – Ospedale intero e sample filtrato (SEMPRE SEPARATI)
+# ------------------------------------------------------
+st.markdown("#### 1) Distribuzione per dimensione (Boxplot) — Ospedale e Reparto filtrato")
 
 global_long = global_view.melt(
     id_vars=["ID", "Nome", "Cognome", "Struttura"],
@@ -203,35 +211,43 @@ local_long = view.melt(
     value_name="Score",
 )
 
-box_global = (
-    alt.Chart(global_long)
-    .mark_boxplot(color="#348d45")
-    .encode(
-        x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
-    )
-)
+col_box1, col_box2 = st.columns(2)
 
-pts_local = (
-    alt.Chart(local_long)
-    .mark_circle(size=40, opacity=0.7, stroke="black")
-    .encode(
-        x=alt.X("Score:Q", scale=alt.Scale(domain=[0, 100])),
-        y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER),
-        tooltip=[
-            "Nome:N",
-            "Cognome:N",
-            "Struttura:N",
-            "Dimensione:N",
-            alt.Tooltip("Score:Q", format=".1f"),
-        ],
-        color=alt.value("#fdae61"),  # arancione
-    )
-)
+with col_box1:
+    st.markdown("**Ospedale intero**")
+    if not global_long.empty:
+        box_global = (
+            alt.Chart(global_long)
+            .mark_boxplot(color="black")
+            .encode(
+                x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
+                y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            )
+            .properties(height=320)
+        )
+        st.altair_chart(box_global, use_container_width=True)
+    else:
+        st.info("Nessun dato disponibile per l'ospedale.")
 
-st.altair_chart(box_global + pts_local, use_container_width=True)
+with col_box2:
+    st.markdown("**Sample filtrato (reparto selezionato)**")
+    if not local_long.empty:
+        box_local = (
+            alt.Chart(local_long)
+            .mark_boxplot(color="black")
+            .encode(
+                x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
+                y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            )
+            .properties(height=320)
+        )
+        st.altair_chart(box_local, use_container_width=True)
+    else:
+        st.info("Nessun dato disponibile per il filtro selezionato.")
 
-# 2) Percentili globali vs media sample
+# ------------------------------------------------------
+# 2) Percentili globali della media del sample filtrato
+# ------------------------------------------------------
 st.markdown("#### 2) Posizione del sample filtrato rispetto ai percentili globali")
 
 rows = []
@@ -240,7 +256,6 @@ for dim in DIMENSIONS_ORDER:
         continue
     global_scores = global_view[dim].dropna().values
     local_mean = view[dim].mean()
-    # percentile globale della media locale
     if len(global_scores) > 0:
         pct = (np.sum(global_scores <= local_mean) / len(global_scores)) * 100.0
     else:
@@ -262,9 +277,15 @@ with cols_pct[0]:
             alt.Chart(pct_df)
             .mark_bar(**BAR_BORDER)
             .encode(
-                x=alt.X("Percentile globale media sample:Q", title="Percentile globale (%)", scale=alt.Scale(domain=[0, 100])),
+                x=alt.X(
+                    "Percentile globale media sample:Q",
+                    title="Percentile globale (%)",
+                    scale=alt.Scale(domain=[0, 100]),
+                ),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
-                color=alt.Color("Percentile globale media sample:Q", scale=COLOR_SCALE, legend=None),
+                color=alt.Color(
+                    "Percentile globale media sample:Q", scale=COLOR_SCALE, legend=None
+                ),
                 tooltip=[
                     "Dimensione:N",
                     alt.Tooltip("Media sample:Q", format=".1f"),
@@ -274,6 +295,7 @@ with cols_pct[0]:
             .properties(height=320)
         )
         st.altair_chart(chart_pct, use_container_width=True)
+
 with cols_pct[1]:
     if not pct_df.empty:
         st.dataframe(
@@ -289,8 +311,10 @@ with cols_pct[1]:
 
 st.markdown("---")
 
+# ------------------------------------------------------
 # 3) Cluster mix globale e locale
-st.markdown("#### 3) Cluster mix (GMM) — azienda vs sample filtrato")
+# ------------------------------------------------------
+st.markdown("#### 3) Cluster mix (GMM) — Ospedale vs Reparto filtrato")
 
 # Calcolo / ricalcolo cluster se non esiste
 if "Cluster" not in df_dims.columns:
@@ -353,7 +377,7 @@ with col_mix2:
         st.info("Cluster non disponibili (sample filtrato).")
 
 st.caption(
-    "Le medie e gli score sono sempre espressi su scala 0–100. "
+    "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
     "Colori: rosso = valori più bassi, verde = valori più alti. "
 )
 
