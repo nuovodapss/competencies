@@ -247,10 +247,28 @@ for i,(gain,loss,team_ids) in enumerate(TOP,1):
     rep_pre  = rep_data[DPS].mean()
     rep_post = rep_data[~rep_data.ID.isin(team_ids)][DPS].mean()
 
-    st.markdown(f"### 🔷 DPS reparto **{rep_selected}** — Pre/Post separati")
+ st.markdown(f"## 🟦 DPS reparto {rep_selected} — Pre/Post comparate (vista unica)")
 
-    for d in DPS:
-        st.altair_chart(plot_single_dps(d,rep_pre[d],rep_post[d]),use_container_width=True)
+df_rep_plot = pd.DataFrame({
+    "DPS": np.repeat(DPS,2),
+    "Stato": ["Pre","Post"] * len(DPS),
+    "Valore": list(rep_pre.values) + list(rep_post.values)
+})
+
+chart_all = (
+    alt.Chart(df_rep_plot)
+    .mark_bar(stroke="black",strokeWidth=1)
+    .encode(
+        y=alt.Y("DPS:N", sort=DPS),
+        x=alt.X("Valore:Q", scale=alt.Scale(domain=[0,100])),
+        color=alt.Color("Valore:Q", scale=alt.Scale(scheme="redyellowgreen")),
+        column=alt.Column("Stato:N", spacing=10, header=alt.Header(title="")),
+        tooltip=["DPS","Stato","Valore"]
+    )
+    .properties(height=40 * len(DPS), width=350)
+)
+
+st.altair_chart(chart_all, use_container_width=True)
 
 
 
