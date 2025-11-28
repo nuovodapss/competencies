@@ -214,7 +214,7 @@ with col_box1:
     if not global_long.empty:
         box_global = (
             alt.Chart(global_long)
-            .mark_boxplot(color="black", fill=BOX_COLOR, outliers=False)
+            .mark_boxplot(color=BOX_COLOR, outliers=False)  # verde, niente outlier
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -230,7 +230,7 @@ with col_box2:
     if not local_long.empty:
         box_local = (
             alt.Chart(local_long)
-            .mark_boxplot(color="black", fill=BOX_COLOR, outliers=False)
+            .mark_boxplot(color=BOX_COLOR, outliers=False)  # stesso stile
             .encode(
                 x=alt.X("Score:Q", title="Score 0–100", scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
@@ -447,7 +447,7 @@ with c2:
 
 st.caption(
     "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
-    "Boxplot: verde Lombardia (#7b8f2a) con bordo nero e senza outlier visibili. "
+    "Boxplot in verde Lombardia (#7b8f2a) senza outlier visibili. "
     "Cluster: GMM con selezione K ottimale via BIC, visualizzato come Pie + barre 100% stacked. "
     "Coverage & Alert: soglia ALERT <50, WARNING 50–70."
 )
