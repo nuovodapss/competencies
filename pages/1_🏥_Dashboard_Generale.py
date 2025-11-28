@@ -47,7 +47,7 @@ DIMENSIONS_ORDER = [
 
 COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
-BOX_FILL = "#00b050"  # verde Lombardia pieno per boxplot
+BOX_FILL = "#1a9640"  # verde Lombardia pieno per boxplot
 
 THRESH_LOW = 50
 THRESH_WARN = 70
