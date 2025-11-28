@@ -22,8 +22,8 @@ import plotly.express as px
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering, best_for_cluster
 
-st.set_page_config(page_title="📊 Scout Report + Profile", page_icon="📊", layout="wide")
-st.title("📊 Scout Report + Profile Lookup")
+st.set_page_config(page_title="Scout Report Profiler", page_icon="📊", layout="wide")
+st.title("Scout Report Profilatura Competenze")
 
 # ----- Costanti UI -----
 DIMENSIONS_ORDER = [
