@@ -392,7 +392,7 @@ for idx, scen in enumerate(top3, start=1):
     # ===========================
     # B) CLUSTER MIX NUOVO REPARTO
     # ===========================
-    st.markdown("### 🧬 Composizione Cluster — Nuovo Reparto")
+    st.markdown("### Composizione Cluster — Nuovo Reparto")
 
     if "Cluster" in team.columns:
         pie_data = team["Cluster"].value_counts(normalize=True).mul(100).reset_index()
@@ -415,7 +415,7 @@ for idx, scen in enumerate(top3, start=1):
     # ===========================
     # C) TEAM — LISTA INFERMIERI
     # ===========================
-    st.markdown("### 👥 Infermieri selezionati (Nuovo Reparto)")
+    st.markdown("### Infermieri selezionati (Nuovo Reparto)")
 
     team_view = team[["ID", "Nome", "Cognome", "Struttura"] + dps_used].copy()
     team_view["Media DPS"] = team_view[dps_used].mean(axis=1).round(1)
