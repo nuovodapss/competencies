@@ -32,31 +32,42 @@ DIMENSIONS = [
 ]
 
 # ======================================================
-# 📥 CARICAMENTO DATI
+# 📥 CARICAMENTO DATI E COSTRUZIONE DPS REALI
 # ======================================================
 uploaded = st.sidebar.file_uploader("Carica dataset DPS (.xlsx)", type=["xlsx"])
 if uploaded is None:
     st.warning("Carica il file per procedere ⬅️")
     st.stop()
 
-df = pd.read_excel(uploaded)
+from utils.data_loader import prepare_dataframe
+
+# Questo crea:
+# df_rec = competenze in scala 0-5
+# df_std = competenze 0-100 (singole)
+# df_dims = 🔥 CON LE 8 DIMENSIONI DPS 0-100 già calcolate ← USIAMO QUESTO
+df_rec, df_std, df_dims = prepare_dataframe(pd.read_excel(uploaded))
 
 st.title("🧪 Simulatore apertura Nuovo Reparto — Modalità Ottimizzata")
 
 # ======================================================
-# PARAMETRI SIMULAZIONE
+# PARAMETRI SIMULAZIONE — ORA USIAMO df_dims
 # ======================================================
 st.sidebar.subheader("Parametri")
 
 # Selezione reparti donor
-donors = st.sidebar.multiselect("Reparti Donor", sorted(df["Struttura"].unique()))
+donors = st.sidebar.multiselect(
+    "Reparti Donor",
+    sorted(df_dims["Struttura"].unique())
+)
+
 if len(donors)==0:
     st.stop()
 
-df_donor = df[df["Struttura"].isin(donors)].copy()
+df_donor = df_dims[df_dims["Struttura"].isin(donors)].copy()  # <-- 🔥 FIX
 
 N = st.sidebar.slider("Infermiere da spostare", 3,50,10)
 ITER = st.sidebar.slider("Monte-Carlo iterazioni", 1000,20000,4000,step=1000)
+
 
 # ======================================================
 # GENERAZIONE SCENARI MONTE CARLO
