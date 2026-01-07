@@ -53,39 +53,56 @@ THRESH_LOW = 50
 THRESH_WARN = 70
 
 # ---------------------------
-# Sorgente dati
+# Sorgente dati (Nuova struttura: Dataset Definitivo + Dataset Guida)
 # ---------------------------
-excel_env = os.getenv("EXCEL_PATH", "").strip()
+excel_env = os.getenv("EXCEL_PATH", "").strip()      # Dataset Definitivo
+guide_env = os.getenv("GUIDE_PATH", "").strip()     # Dataset Guida (catalogo Codice→Etichetta)
+
 with st.expander("Sorgente dati (solo locale)"):
     st.write(
-        "- Preferito: imposta la variabile d’ambiente `EXCEL_PATH` col percorso dell’Excel.\n"
-        "- In alternativa, carica il file da qui sotto."
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto.\n\n"
+        "Il Dataset Definitivo deve avere colonne competenze con **Codici** (es. COL1, PLA7, ...)."
     )
-    uploaded = st.file_uploader("Carica Excel locale", type=["xlsx"])
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_dashboard")
+    uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_dashboard")
 
+# Leggo definitivo
+raw_df, src_msg = None, ""
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        src_msg = f"EXCEL_PATH: `{excel_env}`"
+        src_msg = f"Definitivo da EXCEL_PATH: `{excel_env}`"
     except Exception as e:
         st.error(f"Errore lettura EXCEL_PATH: {e}")
-        raw_df, src_msg = None, "Sorgente non disponibile"
-elif uploaded is not None:
+elif uploaded_def is not None:
     try:
-        raw_df = pd.read_excel(uploaded)
-        src_msg = "Upload locale"
+        raw_df = pd.read_excel(uploaded_def)
+        src_msg = "Definitivo da upload"
     except Exception as e:
-        st.error(f"Errore lettura file: {e}")
-        raw_df, src_msg = None, "Sorgente non disponibile"
-else:
-    raw_df, src_msg = None, "Nessuna sorgente selezionata"
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
 
-st.caption(f"**Sorgente dati**: {src_msg}")
-if raw_df is None:
+# Leggo guida
+guide_df, guide_msg = None, ""
+if guide_env:
+    try:
+        guide_df = pd.read_excel(guide_env)
+        guide_msg = f"Guida da GUIDE_PATH: `{guide_env}`"
+    except Exception as e:
+        st.error(f"Errore lettura GUIDE_PATH: {e}")
+elif uploaded_guide is not None:
+    try:
+        guide_df = pd.read_excel(uploaded_guide)
+        guide_msg = "Guida da upload"
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Guida: {e}")
+
+st.caption(f"**Sorgente dati**: {src_msg} · {guide_msg}")
+if raw_df is None or guide_df is None:
     st.stop()
 
-# prepare_dataframe → df_recoded (0–5), df_std (0–100 competenze singole), df_dims (0–100 dimensioni)
-df_rec, df_std, df_dims = prepare_dataframe(raw_df)
+# prepare_dataframe → df_recoded (0–5), df_std (0–100 competenze), df_dims (0–100 dimensioni), catalog
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, guide_df)
 
 # Garantisco tipi stringa su colonne anagrafiche
 for col in ["Nome", "Cognome", "Struttura"]:
@@ -454,6 +471,5 @@ with c2:
 st.caption(
     "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
 )
-
 
 
