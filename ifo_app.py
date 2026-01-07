@@ -24,10 +24,13 @@ import streamlit as st
 
 from utils.master_store import LEVEL_LABELS, build_submission, last_snapshot_for_id, load_anagrafica, load_catalog, load_master_long
 
+from utils.auth import require_password
+require_password("Competencies — IFO")
+
 
 st.set_page_config(page_title="Form Valutazione IFO", layout="wide")
 
-st.title("📝 Form Valutazione IFO")
+st.title("Form Valutazione IFO")
 st.caption(
     "Compila la valutazione partendo dall'ultima disponibile. "
     "Alla fine scarica una *submission* (CSV) da inviare ai data steward per l'import/commit."
