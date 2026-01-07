@@ -15,13 +15,14 @@
 # --------------------------------------------------------------
 
 import os
+import re
 import numpy as np
 import pandas as pd
 import streamlit as st
 import altair as alt
 import plotly.graph_objects as go
 
-from utils.data_loader import prepare_dataframe
+from utils.data_loader import prepare_dataframe, code_to_label_map
 from utils.model_cluster import run_clustering
 
 st.set_page_config(page_title="Scout Report", page_icon="", layout="wide")
@@ -53,34 +54,56 @@ LEVEL_LABELS = {
     5: "E",
 }
 
-# -------------------- Sorgente dati --------------------
-excel_env = os.getenv("EXCEL_PATH", "").strip()
-with st.expander("Sorgente dati"):
-    st.write("- Preferito: variabile d’ambiente `EXCEL_PATH`.")
-    uploaded = st.file_uploader("Oppure carica Excel locale", type=["xlsx"])
+### -------------------- Sorgente dati (Nuova struttura: Definitivo + Guida) --------------------
+excel_env = os.getenv("EXCEL_PATH", "").strip()      # Dataset Definitivo
+guide_env = os.getenv("GUIDE_PATH", "").strip()     # Dataset Guida
 
+with st.expander("Sorgente dati (solo locale)"):
+    st.write(
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto.\n\n"
+        "L'app mostra sempre l'**Etichetta**, ma usa i **Codici** del Dataset Guida."
+    )
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_scout")
+    uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_scout")
+
+raw_df, src_msg = None, ""
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        src_msg = f"EXCEL_PATH: `{excel_env}`"
+        src_msg = f"Definitivo da EXCEL_PATH: `{excel_env}`"
     except Exception as e:
-        st.error(f"Errore EXCEL_PATH: {e}")
-        st.stop()
-elif uploaded is not None:
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+elif uploaded_def is not None:
     try:
-        raw_df = pd.read_excel(uploaded)
-        src_msg = "Upload locale"
+        raw_df = pd.read_excel(uploaded_def)
+        src_msg = "Definitivo da upload"
     except Exception as e:
-        st.error(f"Errore file upload: {e}")
-        st.stop()
-else:
-    st.info("Carica un file o imposta EXCEL_PATH per continuare.")
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
+
+guide_df, guide_msg = None, ""
+if guide_env:
+    try:
+        guide_df = pd.read_excel(guide_env)
+        guide_msg = f"Guida da GUIDE_PATH: `{guide_env}`"
+    except Exception as e:
+        st.error(f"Errore lettura GUIDE_PATH: {e}")
+elif uploaded_guide is not None:
+    try:
+        guide_df = pd.read_excel(uploaded_guide)
+        guide_msg = "Guida da upload"
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Guida: {e}")
+
+st.caption(f"**Sorgente dati**: {src_msg} · {guide_msg}")
+if raw_df is None or guide_df is None:
     st.stop()
 
-st.caption(f"**Sorgente dati**: {src_msg}")
+# Pre-processing: df_rec (0..5), df_std (0..100 competenze), df_dims (8 dimensioni 0..100), catalog
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, guide_df)
 
-# Pre-processing: df_rec (0..5), df_std (0..100 competenze), df_dims (8 dimensioni 0..100)
-df_rec, df_std, df_dims = prepare_dataframe(raw_df)
+# Mapping Codice -> Etichetta (per UI)
+CODE_TO_LABEL = code_to_label_map(catalog)
 
 # Garantisco tipi stringa su colonne anagrafiche
 for col in ["ID", "Nome", "Cognome", "Struttura"]:
@@ -94,8 +117,23 @@ for col in ["ID", "Nome", "Cognome", "Struttura"]:
 # Dimensioni effettivamente presenti
 DIMS_USED = [d for d in DIMENSIONS_ORDER if d in df_dims.columns]
 
-# Competences columns (0..100)
-COMP_COLS = df_std.columns[4:].tolist()
+# Competences columns (0..100) = Codici presenti sia in guida che nel definitivo
+COMP_COLS = [c for c in catalog["Codice"].astype(str).tolist() if c in df_std.columns]
+
+# Ordine competenze: per dimensione DPS -> (root, numero)
+dim_idx = {d: i for i, d in enumerate(DIMENSIONS_ORDER)}
+code_dim = dict(zip(catalog["Codice"].astype(str), catalog["Dimensione"]))
+code_root = dict(zip(catalog["Codice"].astype(str), catalog["Root"]))
+
+def _code_sort_key(code: str):
+    d = code_dim.get(code)
+    dpos = dim_idx.get(d, 999)
+    r = code_root.get(code, "")
+    m = re.search(r"(\d+)$", str(code))
+    n = int(m.group(1)) if m else 9999
+    return (dpos, r, n, code)
+
+COMP_COLS = sorted(COMP_COLS, key=_code_sort_key)
 
 # -------------------- Sidebar: selezione profilo --------------------
 with st.sidebar:
@@ -295,7 +333,8 @@ for col in COMP_COLS:
     label = LEVEL_LABELS.get(level_int, "")
     rows_comp.append(
         {
-            "Competenza": col,
+            # In app mostriamo sempre l'etichetta (non il codice)
+            "Competenza": CODE_TO_LABEL.get(col, col),
             "Livello": label,  # solo label NA/N/Pav/C/A/E
         }
     )
@@ -307,6 +346,4 @@ st.dataframe(
     hide_index=True,
     use_container_width=True,
 )
-
-
 
