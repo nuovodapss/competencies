@@ -1,2 +1,0 @@
-# competencies
-Competencies app deployment
