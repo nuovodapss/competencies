@@ -1,47 +1,63 @@
+"""utils/dimension_mapping.py
+
+Nuova logica (Dataset Guida + Dataset Definitivo):
+
+- Il Dataset Definitivo contiene le competenze come *colonne a Codice* (es. COL1, PLA7, ...).
+- Il Dataset Guida contiene almeno: Codice, Etichetta.
+- Le 8 dimensioni DPS sono derivate dalla *radice* del Codice (prefisso alfabetico):
+    COL, ETI, EBP, LEAD, EDU, PLA, SIC, SVI
+  e ONE (OneHealth) viene esclusa dal calcolo DPS.
+
+Questo file espone:
+- DIMENSIONS_ORDER: ordine ufficiale delle 8 dimensioni
+- ROOT_TO_DIM: mapping radice -> dimensione (o None per esclusioni)
+- competence_root / code_to_dimension: helper per mappare un Codice.
 """
-DIMENSION MAPPING UFFICIALE DPS
-ATTENZIONE:
-- indice 0 = PRIMA competenza (colonna 5 excel)
-- OneHealth esclusa (None)
-- ordine dimensioni è quello stabilito da Mattia DPS
-"""
 
-# chiave = indice colonna competenza (a partire da 0 = col 5 excel)
-# valore = nome dimensione teorica DPS
+from __future__ import annotations
 
-DIM_MAP = {}
+import re
+from typing import Optional
 
-# 1) Collaborazione e comunicazione (5 competenze → index 0..4)
-for i in range(0,5):
-    DIM_MAP[i] = "Collaborazione e comunicazione"
 
-# 2) Etica, Equità e Advocacy (4 competenze → index 5..8)
-for i in range(5,9):
-    DIM_MAP[i] = "Etica, Equità e Advocacy"
+DIMENSIONS_ORDER = [
+    "Collaborazione e comunicazione",
+    "Etica, Equità e Advocacy",
+    "Evidence Based Practice (EBP)",
+    "Leadership e cultura assistenziale",
+    "Educazione",
+    "Presa in carico e pianificazione dell'assistenza",
+    "Sicurezza e qualità delle cure",
+    "Sviluppo professionale",
+]
 
-# 3) Evidence Based Practice (3 competenze → index 9..11)
-for i in range(9,12):
-    DIM_MAP[i] = "Evidence Based Practice (EBP)"
 
-# 4) Leadership e cultura assistenziale (6 competenze → index 12..17)
-for i in range(12,18):
-    DIM_MAP[i] = "Leadership e cultura assistenziale"
+# Radice (prefisso alfabetico) -> dimensione DPS.
+# NOTE: ONE (OneHealth) esclusa (None) come da impostazione storica del progetto.
+ROOT_TO_DIM = {
+    "COL": "Collaborazione e comunicazione",
+    "ETI": "Etica, Equità e Advocacy",
+    "EBP": "Evidence Based Practice (EBP)",
+    "LEAD": "Leadership e cultura assistenziale",
+    "EDU": "Educazione",
+    # Presa in carico / pianificazione (nel dataset attuale: PLA*, e ONE* viene esclusa)
+    "PLA": "Presa in carico e pianificazione dell'assistenza",
+    "ONE": None,
+    "SIC": "Sicurezza e qualità delle cure",
+    "SVI": "Sviluppo professionale",
+}
 
-# 5) Educazione (2 competenze → index 18..19)
-for i in range(18,20):
-    DIM_MAP[i] = "Educazione"
 
-# 6) OneHealth scartata
-DIM_MAP[20] = None
+_ROOT_RE = re.compile(r"^([A-Za-z]+)")
 
-# 7) Presa in carico e pianificazione dell'assistenza (13 competenze → index 21..33)
-for i in range(21,34):
-    DIM_MAP[i] = "Presa in carico e pianificazione dell'assistenza"
 
-# 8) Sicurezza e qualità delle cure (4 competenze → index 34..37)
-for i in range(34,38):
-    DIM_MAP[i] = "Sicurezza e qualità delle cure"
+def competence_root(code: object) -> str:
+    """Estrae la radice alfabetica (es. 'COL' da 'COL12')."""
+    s = str(code).strip()
+    m = _ROOT_RE.match(s)
+    return (m.group(1).upper() if m else "")
 
-# 9) Sviluppo professionale (4 competenze → index 38..41)
-for i in range(38,42):
-    DIM_MAP[i] = "Sviluppo professionale"
+
+def code_to_dimension(code: object) -> Optional[str]:
+    """Ritorna la dimensione DPS associata al Codice (o None se esclusa / sconosciuta)."""
+    return ROOT_TO_DIM.get(competence_root(code), None)
