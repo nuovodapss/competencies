@@ -17,6 +17,9 @@ import matplotlib.colors as mcolors
 import altair as alt
 
 from utils.data_loader import prepare_dataframe
+from utils.auth import require_password
+require_password("Competencies — Steward")
+
 
 st.set_page_config(page_title="Riepilogo Stampabile", page_icon="", layout="wide")
 st.title("Riepilogo Stampabile — Report di Reparto")
