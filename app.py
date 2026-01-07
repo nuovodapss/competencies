@@ -2,6 +2,9 @@
 HOMEPAGE — non carica dati. Solo navigazione.
 """
 import streamlit as st
+from utils.auth import require_password
+require_password("Competencies — Steward")
+
 
 # Config pagina (mostra sidebar multipage, layout ampio)
 st.set_page_config(page_title="APPGrade", page_icon="🩺", layout="wide")
