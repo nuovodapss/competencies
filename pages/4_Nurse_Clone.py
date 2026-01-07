@@ -21,8 +21,7 @@ import altair as alt
 import plotly.graph_objects as go
 from sklearn.metrics.pairwise import cosine_similarity
 
-from utils.data_loader import prepare_dataframe
-from utils.dimension_mapping import DIM_MAP
+from utils.data_loader import prepare_dataframe, code_to_label_map
 
 st.set_page_config(page_title="Cloner", page_icon="", layout="wide")
 st.title("Cloner — Profilatore di Similarità")
@@ -46,48 +45,69 @@ BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 # Palette DPS (rosso -> verde 0–100) per le dimensioni
 COLOR_DPS = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
 
-# -------------------- Sorgente dati --------------------
-excel_env = os.getenv("EXCEL_PATH", "").strip()
-with st.expander("Sorgente dati"):
-    st.write("- Preferito: variabile d’ambiente `EXCEL_PATH`.")
-    uploaded = st.file_uploader("Oppure carica Excel locale", type=["xlsx"])
+### -------------------- Sorgente dati (Nuova struttura: Definitivo + Guida) --------------------
+excel_env = os.getenv("EXCEL_PATH", "").strip()      # Dataset Definitivo
+guide_env = os.getenv("GUIDE_PATH", "").strip()     # Dataset Guida
 
+with st.expander("Sorgente dati (solo locale)"):
+    st.write(
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto.\n"
+    )
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_clone")
+    uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_clone")
+
+raw_df, src_msg = None, ""
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        src_msg = f"EXCEL_PATH: `{excel_env}`"
+        src_msg = f"Definitivo da EXCEL_PATH: `{excel_env}`"
     except Exception as e:
-        st.error(f"Errore EXCEL_PATH: {e}")
-        st.stop()
-elif uploaded is not None:
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+elif uploaded_def is not None:
     try:
-        raw_df = pd.read_excel(uploaded)
-        src_msg = "Upload locale"
+        raw_df = pd.read_excel(uploaded_def)
+        src_msg = "Definitivo da upload"
     except Exception as e:
-        st.error(f"Errore file upload: {e}")
-        st.stop()
-else:
-    st.info("Carica un file o imposta EXCEL_PATH per continuare.")
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
+
+guide_df, guide_msg = None, ""
+if guide_env:
+    try:
+        guide_df = pd.read_excel(guide_env)
+        guide_msg = f"Guida da GUIDE_PATH: `{guide_env}`"
+    except Exception as e:
+        st.error(f"Errore lettura GUIDE_PATH: {e}")
+elif uploaded_guide is not None:
+    try:
+        guide_df = pd.read_excel(uploaded_guide)
+        guide_msg = "Guida da upload"
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Guida: {e}")
+
+st.caption(f"**Sorgente dati**: {src_msg} · {guide_msg}")
+if raw_df is None or guide_df is None:
     st.stop()
 
-st.caption(f"**Sorgente dati**: {src_msg}")
+# Pre-processing: df_rec (0..5), df_std (0..100 competenze), df_dims (8 dimensioni 0..100), catalog
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, guide_df)
 
-# Pre-processing: df_rec (0..5), df_std (0..100 competenze), df_dims (8 dimensioni 0..100)
-df_rec, df_std, df_dims = prepare_dataframe(raw_df)
+# Mapping Codice -> Etichetta (per UI)
+CODE_TO_LABEL = code_to_label_map(catalog)
 
 # Dimensioni effettivamente disponibili nel dataframe (robusto)
 DIMS_USED = [d for d in DIMENSIONS_ORDER if d in df_dims.columns]
 
-# -------------------- Helper mapping: dimension → lista competenze --------------------
-# comp_cols = nomi colonne delle competenze (ordine originale excel)
-comp_cols = df_std.columns[4:].tolist()
-
+# -------------------- Helper mapping: dimension → lista competenze (via Dataset Guida) --------------------
 dim_to_cols = {}
-for idx, dim in DIM_MAP.items():
-    if dim is None:  # One Health scartata
+for _, r in catalog.iterrows():
+    code = str(r["Codice"])
+    dim = r.get("Dimensione", None)
+    # OneHealth (o codici senza dimensione) esclusi dalla selezione DPS
+    if dim is None:
         continue
-    if 0 <= idx < len(comp_cols):
-        dim_to_cols.setdefault(dim, []).append(comp_cols[idx])
+    if code in df_std.columns:
+        dim_to_cols.setdefault(dim, []).append(code)
 
 # -------------------- Sidebar: selezioni --------------------
 with st.sidebar:
@@ -135,15 +155,18 @@ with st.sidebar:
     seen = set()
     candidate_comp_cols = [c for c in candidate_comp_cols if not (c in seen or seen.add(c))]
 
-    # Selezione competenze (multi) — se nessuna, useremo TUTTE quelle delle dimensioni selezionate
+    # Selezione competenze (multi) — UI mostra Etichetta (con Codice in coda per disambiguare)
+    candidate_comp_opts = [f"{CODE_TO_LABEL.get(c, c)} [{c}]" for c in candidate_comp_cols]
+    opt_to_code = dict(zip(candidate_comp_opts, candidate_comp_cols))
+
     comps_sel = st.multiselect(
         "Competenze (opzionale — se vuoto, usa tutte quelle delle dimensioni scelte)",
-        candidate_comp_cols,
+        candidate_comp_opts,
         default=[],
     )
 
-# Determina set finale di competenze per similarity
-feat_cols = comps_sel if comps_sel else candidate_comp_cols
+# Determina set finale di competenze per similarity (sempre Codici, non etichette)
+feat_cols = [opt_to_code[o] for o in comps_sel] if comps_sel else candidate_comp_cols
 if not feat_cols:
     st.warning("Nessuna competenza disponibile per le dimensioni scelte.")
     st.stop()
@@ -341,5 +364,3 @@ with col_c:
         .properties(height=320)
     )
     st.altair_chart(chart_compare, use_container_width=True)
-
-
