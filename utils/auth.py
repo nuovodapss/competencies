@@ -1,20 +1,15 @@
-# utils/auth.py
 import streamlit as st
 
-def require_password(title: str = "Accesso protetto"):
-    st.title(title)
-
-    # Se non c'è password nei secrets, blocchiamo con messaggio chiaro
-    if "APP_PASSWORD" not in st.secrets:
-        st.error("APP_PASSWORD non configurata nei Secrets dell'app (Community Cloud → App settings → Secrets).")
-        st.stop()
-
+def require_password(app_title: str = "Accesso protetto"):
+    # se già autenticato, non richiedere di nuovo
     if st.session_state.get("auth_ok", False):
-        # opzionale: logout
-        if st.sidebar.button("Logout"):
-            st.session_state["auth_ok"] = False
-            st.rerun()
         return
+
+    st.title(app_title)
+
+    if "APP_PASSWORD" not in st.secrets:
+        st.error("APP_PASSWORD non configurata nei Secrets dell'app (Streamlit Cloud → App settings → Secrets).")
+        st.stop()
 
     pwd = st.text_input("Password", type="password")
     if st.button("Entra"):
