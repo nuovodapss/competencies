@@ -12,6 +12,9 @@ import altair as alt
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
+from utils.auth import require_password
+require_password("Competencies — Steward")
+
 
 # ===========================
 # CONFIG & COSTANTI
