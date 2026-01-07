@@ -21,8 +21,8 @@ import plotly.express as px
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
-st.set_page_config(page_title="🧬 Clustering DPS", page_icon="🧬", layout="wide")
-st.title("🧬 Clustering DPS — GMM & Profili")
+st.set_page_config(page_title="Clustering DPS", page_icon="", layout="wide")
+st.title("Clustering DPS — GMM & Profili")
 
 # ---------------------------
 # Costanti DPS
@@ -42,39 +42,53 @@ BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 COLOR_DPS = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 
 # ---------------------------
-# Caricamento dati
+# Caricamento dati (Nuova struttura: Dataset Definitivo + Dataset Guida)
 # ---------------------------
-excel_env = os.getenv("EXCEL_PATH", "").strip()
+excel_env = os.getenv("EXCEL_PATH", "").strip()      # Dataset Definitivo
+guide_env = os.getenv("GUIDE_PATH", "").strip()     # Dataset Guida
+
 with st.expander("Sorgente dati (solo locale)"):
     st.write(
-        "- Preferito: imposta la variabile d’ambiente `EXCEL_PATH` col percorso dell’Excel.\n"
-        "- In alternativa, carica il file da qui sotto."
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto.\n"
     )
-    uploaded = st.file_uploader("Carica Excel locale", type=["xlsx"])
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_clustering")
+    uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_clustering")
 
+raw_df, src_msg = None, ""
 if excel_env:
     try:
         raw_df = pd.read_excel(excel_env)
-        src_msg = f"EXCEL_PATH: `{excel_env}`"
+        src_msg = f"Definitivo da EXCEL_PATH: `{excel_env}`"
     except Exception as e:
         st.error(f"Errore lettura EXCEL_PATH: {e}")
-        raw_df, src_msg = None, "Sorgente non disponibile"
-elif uploaded is not None:
+elif uploaded_def is not None:
     try:
-        raw_df = pd.read_excel(uploaded)
-        src_msg = "Upload locale"
+        raw_df = pd.read_excel(uploaded_def)
+        src_msg = "Definitivo da upload"
     except Exception as e:
-        st.error(f"Errore lettura file: {e}")
-        raw_df, src_msg = None, "Sorgente non disponibile"
-else:
-    raw_df, src_msg = None, "Nessuna sorgente selezionata"
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
 
-st.caption(f"**Sorgente dati**: {src_msg}")
-if raw_df is None:
+guide_df, guide_msg = None, ""
+if guide_env:
+    try:
+        guide_df = pd.read_excel(guide_env)
+        guide_msg = f"Guida da GUIDE_PATH: `{guide_env}`"
+    except Exception as e:
+        st.error(f"Errore lettura GUIDE_PATH: {e}")
+elif uploaded_guide is not None:
+    try:
+        guide_df = pd.read_excel(uploaded_guide)
+        guide_msg = "Guida da upload"
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Guida: {e}")
+
+st.caption(f"**Sorgente dati**: {src_msg} · {guide_msg}")
+if raw_df is None or guide_df is None:
     st.stop()
 
 # df_rec: 0–5; df_std: competenze 0–100; df_dims: 8 dimensioni 0–100
-df_rec, df_std, df_dims = prepare_dataframe(raw_df)
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, guide_df)
 
 # Anagrafiche come stringa
 for c in ["ID", "Nome", "Cognome", "Struttura"]:
