@@ -35,22 +35,47 @@ DIMENSIONS_ORDER = [
 COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])  # rosso→verde
 BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 
-# ----- Caricamento dati -----
-excel_env = os.getenv("EXCEL_PATH", "").strip()
-with st.expander("Sorgente dati"):
-    st.write("- Usa variabile d’ambiente `EXCEL_PATH` oppure carica un file Excel locale.")
-    uploaded = st.file_uploader("Oppure carica Excel locale", type=["xlsx"])
+# ----- Caricamento dati (Nuova struttura: Dataset Definitivo + Dataset Guida) -----
+excel_env = os.getenv("EXCEL_PATH", "").strip()      # Dataset Definitivo
+guide_env = os.getenv("GUIDE_PATH", "").strip()     # Dataset Guida
 
+with st.expander("Sorgente dati"):
+    st.write(
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto."
+    )
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_riepilogo")
+    uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_riepilogo")
+
+raw_df, guide_df = None, None
 if excel_env:
-    raw_df = pd.read_excel(excel_env)
-elif uploaded is not None:
-    raw_df = pd.read_excel(uploaded)
-else:
-    st.info("Carica un file o imposta `EXCEL_PATH` per continuare.")
+    try:
+        raw_df = pd.read_excel(excel_env)
+    except Exception as e:
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+elif uploaded_def is not None:
+    try:
+        raw_df = pd.read_excel(uploaded_def)
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
+
+if guide_env:
+    try:
+        guide_df = pd.read_excel(guide_env)
+    except Exception as e:
+        st.error(f"Errore lettura GUIDE_PATH: {e}")
+elif uploaded_guide is not None:
+    try:
+        guide_df = pd.read_excel(uploaded_guide)
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Guida: {e}")
+
+if raw_df is None or guide_df is None:
+    st.info("Carica **Dataset Definitivo** e **Dataset Guida** (o imposta EXCEL_PATH/GUIDE_PATH) per continuare.")
     st.stop()
 
 # Preprocessing
-df_rec, df_std, df_dims = prepare_dataframe(raw_df.copy())
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df.copy(), guide_df.copy())
 
 # ----- Filtro struttura (obbligatorio) -----
 with st.sidebar:
