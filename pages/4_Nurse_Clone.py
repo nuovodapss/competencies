@@ -23,6 +23,10 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from utils.data_loader import prepare_dataframe, code_to_label_map
 
+from utils.auth import require_password
+require_password("Competencies — Steward")
+
+
 st.set_page_config(page_title="Cloner", page_icon="", layout="wide")
 st.title("Cloner — Profilatore di Similarità")
 
