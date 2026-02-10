@@ -25,10 +25,6 @@ import plotly.graph_objects as go
 from utils.data_loader import prepare_dataframe, code_to_label_map
 from utils.model_cluster import run_clustering
 
-from utils.auth import require_password
-require_password("Competencies — Steward")
-
-
 st.set_page_config(page_title="Scout Report", page_icon="", layout="wide")
 st.title(" Scout Report — Profilo infermiere")
 
