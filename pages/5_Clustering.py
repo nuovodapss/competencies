@@ -20,9 +20,6 @@ import plotly.express as px
 
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
-from utils.auth import require_password
-require_password("Competencies — Steward")
-
 
 st.set_page_config(page_title="Clustering DPS", page_icon="", layout="wide")
 st.title("Clustering DPS — GMM & Profili")
