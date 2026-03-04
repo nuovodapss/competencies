@@ -19,7 +19,7 @@ div[data-testid="stDownloadButton"] > button:hover{
 div[data-baseweb="select"] > div,
 div[data-baseweb="input"] > div,
 textarea{
-  background-color: var(--soft) !important;
+  background-color: #FFFFFF !important;
 }
 
 /* Chip selezioni multiselect */
@@ -35,4 +35,9 @@ span[data-baseweb="tag"] svg{
 button[role="tab"][aria-selected="true"]{
   color: var(--appgreen) !important;
   border-bottom-color: var(--appgreen) !important;
+}
+
+/*sidebar*/
+section[data-testid="stSidebar"]{
+  background-color:#F5FAF7 !important;
 }
