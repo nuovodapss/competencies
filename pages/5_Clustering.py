@@ -126,7 +126,7 @@ if df_view.empty:
 # ---------------------------
 # Clustering GMM (globale)
 # ---------------------------
-st.markdown("## 1️⃣ Modello di clustering (GMM, BIC)")
+st.markdown("##Modello di clustering (GMM, BIC)")
 
 with st.spinner("Calcolo clustering GMM sulle dimensioni DPS…"):
     clust_out = run_clustering(
@@ -196,9 +196,9 @@ with col_info2:
 st.markdown("---")
 
 # ---------------------------
-# 2️⃣ Plot 3D embedding (come Scout Report)
+#Plot 3D embedding (come Scout Report)
 # ---------------------------
-st.markdown("## 2️⃣ Embedding 3D dei profili (colorato per cluster)")
+st.markdown("##Visualizzazione dei Cluster")
 
 embedding = clust_out.get("embedding_3d", None)
 
@@ -256,7 +256,7 @@ st.markdown("---")
 # ---------------------------
 # 3️⃣ Composizione cluster per Struttura (100% stacked)
 # ---------------------------
-st.markdown("## 3️⃣ Composizione cluster per Struttura (100% stacked)")
+st.markdown("##Composizione cluster per reparto")
 
 # Costruisco tabella: Struttura × Cluster → %
 comp_rows = []
@@ -298,7 +298,7 @@ st.markdown("---")
 # ---------------------------
 # 4️⃣ Profili DPS per cluster
 # ---------------------------
-st.markdown("## 4️⃣ Profili DPS per cluster")
+st.markdown("## Profili per cluster")
 
 cluster_list = sorted(df_clustered["Cluster"].unique().tolist())
 sel_cluster = st.selectbox("Seleziona un cluster", cluster_list)
