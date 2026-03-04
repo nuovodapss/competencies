@@ -1,183 +1,171 @@
+/* ============================= */
+/* APP COLOR VARIABLES           */
+/* ============================= */
+
 :root{
-  --appgreen:#1B7F5A;
-  --soft:#F5FAF7;
+  --app-green:#1B7F5A;
+  --app-green-dark:#176d4e;
+  --sidebar-bg:#F5FAF7;
+  --select-bg:#FFFFFF;
+  --border:#e5e7eb;
 }
 
-/* ================= */
-/* SIDEBAR           */
-/* ================= */
+
+/* ============================= */
+/* SIDEBAR                       */
+/* ============================= */
 
 section[data-testid="stSidebar"]{
-  background-color:#F5FAF7 !important;
+  background-color:var(--sidebar-bg) !important;
 }
 
 
-/* ================= */
-/* BUTTONS           */
-/* ================= */
+/* ============================= */
+/* BUTTONS                       */
+/* ============================= */
 
 div[data-testid="stButton"] > button,
 div[data-testid="stDownloadButton"] > button{
-  background: var(--appgreen) !important;
-  color:#fff !important;
-  border:1px solid rgba(0,0,0,.08) !important;
+  background:var(--app-green) !important;
+  color:white !important;
+  border:1px solid rgba(0,0,0,0.05) !important;
+  border-radius:8px !important;
 }
 
 div[data-testid="stButton"] > button:hover,
 div[data-testid="stDownloadButton"] > button:hover{
-  background:#176d4e !important;
+  background:var(--app-green-dark) !important;
 }
 
 
-/* ================= */
-/* INPUT / SELECT    */
-/* ================= */
+/* ============================= */
+/* SELECT / MULTISELECT          */
+/* ============================= */
 
-div[data-baseweb="select"] > div,
-div[data-baseweb="input"] > div,
-textarea{
-  background:#ffffff !important;
-}
-
-div[data-baseweb="select"]:hover,
-div[data-baseweb="input"]:hover{
-  border-color:#1B7F5A !important;
+div[data-baseweb="select"] > div{
+  background-color:var(--select-bg) !important;
+  border-radius:8px !important;
 }
 
 
-/* ================= */
-/* MULTISELECT TAG   */
-/* ================= */
+/* ============================= */
+/* MULTISELECT CHIPS             */
+/* ============================= */
 
 span[data-baseweb="tag"]{
-  background:#1B7F5A !important;
-  color:#fff !important;
+  background-color:var(--app-green) !important;
+  color:white !important;
 }
 
 span[data-baseweb="tag"] svg{
-  color:#fff !important;
+  color:white !important;
 }
 
 
-/* ================= */
-/* TABS              */
-/* ================= */
-
-button[role="tab"][aria-selected="true"]{
-  color:#1B7F5A !important;
-  border-bottom-color:#1B7F5A !important;
-}
-
-
-/* ================= */
-/* SLIDER            */
-/* ================= */
-
-/* barra attiva */
-.stSlider > div > div > div:first-child{
-  background:#1B7F5A !important;
-}
-
-/* pallino */
-.stSlider [role="slider"]{
-  background:#1B7F5A !important;
-  border:2px solid #ffffff !important;
-}
-
-/* numero */
-.stSlider span{
-  color:#1B7F5A !important;
-}
-
-/* hover slider */
-.stSlider [role="slider"]:hover{
-  box-shadow:0 0 0 4px rgba(27,127,90,0.15);
-}
-
-
-/* ================= */
-/* CHECKBOX / RADIO  */
-/* ================= */
-
-div[data-baseweb="checkbox"] input:checked + div{
-  background:#1B7F5A !important;
-  border-color:#1B7F5A !important;
-}
-
-div[role="radiogroup"] input:checked + div{
-  background:#1B7F5A !important;
-  border-color:#1B7F5A !important;
-}
-
-
-/* ================= */
-/* TOGGLE            */
-/* ================= */
-
-div[data-baseweb="switch"] input:checked + div{
-  background:#1B7F5A !important;
-}
-
-
-/* ================= */
-/* PROGRESS BAR      */
-/* ================= */
-
-div[data-testid="stProgress"] > div > div{
-  background:#1B7F5A !important;
-}
-
-
-/* ================= */
-/* FILE UPLOADER     */
-/* ================= */
-
-div[data-testid="stFileUploaderDropzone"],
-div[data-testid="stFileUploaderDropzone"] > div,
-div[data-testid="stFileUploaderDropzone"] > div > div{
-  border-color:#d1d5db !important;
-  box-shadow:none !important;
-}
-
-div[data-testid="stFileUploaderDropzone"]:focus-within{
-  border-color:#1B7F5A !important;
-  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
-}
-
-
-/* ================= */
-/* FOCUS INPUT       */
-/* ================= */
+/* ============================= */
+/* INPUT FOCUS                   */
+/* ============================= */
 
 input:focus,
 textarea:focus,
 div[data-baseweb="select"] *:focus{
   outline:none !important;
-  border-color:#1B7F5A !important;
+  border-color:var(--app-green) !important;
   box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
 }
 
-/* ========================= */
-/* STREAMLIT SLIDER FULL FIX */
-/* ========================= */
 
-/* track inattiva */
-.stSlider [data-baseweb="slider"] > div{
-  background-color:#cbd5e1 !important;
+/* ============================= */
+/* SLIDER FIX (NO ROSSO)         */
+/* ============================= */
+
+.stSlider [data-baseweb="slider"]{
+  background:transparent !important;
 }
 
-/* track attiva (parte sinistra) */
+/* track base */
+.stSlider [data-baseweb="slider"] > div{
+  background:#cbd5e1 !important;
+  height:4px !important;
+}
+
+/* track attiva */
 .stSlider [data-baseweb="slider"] > div > div{
-  background-color:#1B7F5A !important;
+  background:var(--app-green) !important;
 }
 
 /* pallino slider */
 .stSlider [role="slider"]{
-  background-color:#1B7F5A !important;
-  border:2px solid #ffffff !important;
+  background:var(--app-green) !important;
+  border:2px solid white !important;
 }
 
-/* valore numerico */
+/* valore slider */
 .stSlider span{
-  color:#1B7F5A !important;
+  color:var(--app-green) !important;
+}
+
+
+/* ============================= */
+/* CHECKBOX / RADIO / TOGGLE     */
+/* ============================= */
+
+div[data-baseweb="checkbox"] input:checked + div{
+  background:var(--app-green) !important;
+  border-color:var(--app-green) !important;
+}
+
+div[role="radiogroup"] input:checked + div{
+  background:var(--app-green) !important;
+  border-color:var(--app-green) !important;
+}
+
+div[data-baseweb="switch"] input:checked + div{
+  background:var(--app-green) !important;
+}
+
+
+/* ============================= */
+/* PROGRESS BAR                  */
+/* ============================= */
+
+div[data-testid="stProgress"] > div > div{
+  background:var(--app-green) !important;
+}
+
+
+/* ============================= */
+/* FILE UPLOADER                 */
+/* ============================= */
+
+div[data-testid="stFileUploaderDropzone"]{
+  border-color:#d1d5db !important;
+  box-shadow:none !important;
+}
+
+div[data-testid="stFileUploaderDropzone"]:focus-within{
+  border-color:var(--app-green) !important;
+  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
+}
+
+
+/* ============================= */
+/* CARD STYLE                    */
+/* ============================= */
+
+.card{
+  background:white;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:20px;
+  margin-bottom:20px;
+  box-shadow:0 1px 3px rgba(0,0,0,0.04);
+}
+
+.card h2{
+  margin-bottom:8px;
+}
+
+.card p{
+  color:#4b5563;
 }
