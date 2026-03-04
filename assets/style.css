@@ -41,3 +41,70 @@ button[role="tab"][aria-selected="true"]{
 section[data-testid="stSidebar"]{
   background-color:#F5FAF7 !important;
 }
+/* ============================= */
+/* UI CONTROLS – APP GREEN THEME */
+/* ============================= */
+
+/* SLIDER */
+div[data-baseweb="slider"] div[role="slider"]{
+    background-color:#1B7F5A !important;
+    border-color:#1B7F5A !important;
+}
+div[data-baseweb="slider"] div{
+    background-color:#1B7F5A !important;
+}
+div[data-baseweb="slider"] span{
+    color:#1B7F5A !important;
+}
+
+/* CHECKBOX */
+div[data-baseweb="checkbox"] input:checked + div{
+    background-color:#1B7F5A !important;
+    border-color:#1B7F5A !important;
+}
+
+/* RADIO */
+div[role="radiogroup"] input:checked + div{
+    background-color:#1B7F5A !important;
+    border-color:#1B7F5A !important;
+}
+
+/* TOGGLE */
+div[data-baseweb="switch"] input:checked + div{
+    background-color:#1B7F5A !important;
+}
+
+/* PROGRESS BAR */
+div[data-testid="stProgress"] > div > div{
+    background-color:#1B7F5A !important;
+}
+
+/* ============================= */
+/* HOVER + FOCUS COERENTE VERDE  */
+/* ============================= */
+
+/* focus su input */
+input:focus,
+textarea:focus,
+div[data-baseweb="select"] *:focus{
+    outline: none !important;
+    border-color:#1B7F5A !important;
+    box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
+}
+
+/* hover sui selettori */
+div[data-baseweb="select"]:hover,
+div[data-baseweb="input"]:hover{
+    border-color:#1B7F5A !important;
+}
+
+/* hover bottoni */
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover{
+    background-color:#176d4e !important;
+}
+
+/* slider hover */
+div[data-baseweb="slider"] div[role="slider"]:hover{
+    box-shadow:0 0 0 4px rgba(27,127,90,0.15);
+}
