@@ -65,7 +65,6 @@ with st.expander("Sorgente dati (solo locale)"):
     st.write(
         "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
         "- **Dataset Guida**: imposta `GUIDE_PATH` oppure carica qui sotto.\n\n"
-        "Il Dataset Definitivo deve avere colonne competenze con **Codici** (es. COL1, PLA7, ...)."
     )
     uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_dashboard")
     uploaded_guide = st.file_uploader("Carica Dataset Guida (.xlsx)", type=["xlsx"], key="guide_dashboard")
@@ -161,7 +160,7 @@ ov_local_df = pd.DataFrame(overview_local)
 # ---------------------------
 # A) Medie aziendali per Dimensione (Ospedale intero)
 # ---------------------------
-st.subheader("A) Medie aziendali per Dimensione (Ospedale intero)")
+st.subheader("Medie aziendali per dimensione")
 
 if not ov_global_df.empty:
     chart_global = (
@@ -183,7 +182,7 @@ if not ov_global_df.empty:
 # ---------------------------
 # B) Medie di reparto per Dimensione (sample filtrato)
 # ---------------------------
-st.subheader("B) Medie di reparto per Dimensione (sample filtrato)")
+st.subheader("Medie di reparto per dimensione")
 
 if not ov_local_df.empty:
     chart_local = (
@@ -207,12 +206,12 @@ st.markdown("---")
 # ===========================
 # C) KPI avanzati
 # ===========================
-st.subheader("C) KPI avanzati su dimensioni DPS")
+st.subheader("Indicatori")
 
 # ------------------------------------------------------
 # 1) BOXplot – Ospedale intero e sample filtrato SEPARATI
 # ------------------------------------------------------
-st.markdown("#### 1) Distribuzione per dimensione (Boxplot) — Ospedale vs Reparto filtrato")
+st.markdown("#### Distribuzione per dimensione di competenza")
 
 dims_available = [d for d in DIMENSIONS_ORDER if d in global_view.columns]
 
@@ -233,7 +232,7 @@ local_long = df_view.melt(
 col_box1, col_box2 = st.columns(2)
 
 with col_box1:
-    st.markdown("**Ospedale intero**")
+    st.markdown("**Infermieri**")
     if not global_long.empty:
         box_global = (
             alt.Chart(global_long)
@@ -252,7 +251,7 @@ with col_box1:
         st.info("Nessun dato disponibile per l'ospedale.")
 
 with col_box2:
-    st.markdown("**Sample filtrato (reparto selezionato)**")
+    st.markdown("**Reparto**")
     if not local_long.empty:
         box_local = (
             alt.Chart(local_long)
@@ -273,7 +272,7 @@ with col_box2:
 # ------------------------------------------------------
 # 2) Percentili globali della media del sample filtrato
 # ------------------------------------------------------
-st.markdown("#### 2) Posizione del sample filtrato rispetto ai percentili globali")
+st.markdown("#### Reparto rispetto ai percentili globali")
 
 rows = []
 for dim in DIMENSIONS_ORDER:
@@ -324,7 +323,7 @@ st.markdown("---")
 # =========================================================
 # 3) Cluster mix (GMM, Pie + barre 100% stacked)
 # =========================================================
-st.subheader("3) Cluster mix (GMM, BIC) — composizione %")
+st.subheader("Composizione per cluster")
 
 with st.spinner("Calcolo clustering globale (GMM)…"):
     clust_out = run_clustering(
@@ -350,7 +349,7 @@ mix_v = mix_v.rename("Perc").reset_index().rename(columns={"index": "Cluster"})
 mix_v["Scope"] = scope_label if use_filter else "GLOBAL (same)"
 
 # ---------- PIE ----------
-st.markdown("##### Distribuzione Cluster — Pie chart")
+st.markdown("##### Distribuzione Cluster")
 
 c1, c2 = st.columns(2)
 
@@ -408,7 +407,7 @@ st.markdown("---")
 # =========================================================
 # 4) Coverage dimensioni & Alert
 # =========================================================
-st.subheader("4) Coverage dimensioni & Alert")
+st.subheader("Copertura delle dimensioni di competenza & Alert")
 
 # assicurati che le 8 colonne siano numeriche
 df_cov = df_view.copy()
@@ -475,7 +474,7 @@ with c2:
     )
 
 st.caption(
-    "Tutti gli score sono espressi su scala 0–100, con asse X sempre bloccato 0–100. "
+    ""
 )
 
 
