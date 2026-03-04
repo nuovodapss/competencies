@@ -168,3 +168,33 @@ div[data-baseweb="slider"] span{
 .stSlider span{
   color:#1B7F5A !important;
 }
+/* ======================================= */
+/* SLIDER: elimina tutto il rosso (#ff4b4b) */
+/* ======================================= */
+.stSlider [data-baseweb="slider"] [style*="255, 75, 75"],
+.stSlider [data-baseweb="slider"] [style*="#ff4b4b"]{
+  background-color:#1B7F5A !important;
+  border-color:#1B7F5A !important;
+  color:#1B7F5A !important;
+}
+/* ============================== */
+/* FILE UPLOADER: NO BORDER ROSSO */
+/* ============================== */
+div[data-testid="stFileUploaderDropzone"],
+div[data-testid="stFileUploaderDropzone"] > div,
+div[data-testid="stFileUploaderDropzone"] > div > div{
+  border-color:#d1d5db !important;
+  box-shadow:none !important;
+}
+
+/* focus coerente verde */
+div[data-testid="stFileUploaderDropzone"]:focus-within{
+  border-color:#1B7F5A !important;
+  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
+}
+
+/* eventuale stato "invalid" */
+div[data-testid="stFileUploader"] [aria-invalid="true"]{
+  border-color:#d1d5db !important;
+  box-shadow:none !important;
+}
