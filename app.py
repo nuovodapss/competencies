@@ -25,7 +25,7 @@ c1, c2 = st.columns(2)
 with c1:
     st.markdown("""
     <div class="card">
-    <h2>ashboard Generale</h2>
+    <h2>Dashboard Generale</h2>
     <p>Restituisce una visione d'insieme del personale del comparto e delle dimensioni DPS.</p>
     </div>
     """, unsafe_allow_html=True)
