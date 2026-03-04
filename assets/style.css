@@ -156,3 +156,28 @@ div[data-baseweb="select"] *:focus{
   border-color:#1B7F5A !important;
   box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
 }
+
+/* ========================= */
+/* STREAMLIT SLIDER FULL FIX */
+/* ========================= */
+
+/* track inattiva */
+.stSlider [data-baseweb="slider"] > div{
+  background-color:#cbd5e1 !important;
+}
+
+/* track attiva (parte sinistra) */
+.stSlider [data-baseweb="slider"] > div > div{
+  background-color:#1B7F5A !important;
+}
+
+/* pallino slider */
+.stSlider [role="slider"]{
+  background-color:#1B7F5A !important;
+  border:2px solid #ffffff !important;
+}
+
+/* valore numerico */
+.stSlider span{
+  color:#1B7F5A !important;
+}
