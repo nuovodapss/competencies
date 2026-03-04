@@ -16,6 +16,7 @@ Note:
 """
 
 from __future__ import annotations
+from utils.style import inject_css
 
 from datetime import date
 
@@ -29,6 +30,7 @@ require_password("Competencies — IFO")
 
 
 st.set_page_config(page_title="Form Valutazione IFO", layout="wide")
+inject_css()
 
 st.title("Form Valutazione IFO")
 st.caption(

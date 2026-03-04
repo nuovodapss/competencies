@@ -8,6 +8,7 @@ import pandas as pd
 import numpy as np
 import streamlit as st
 import altair as alt
+from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
@@ -20,6 +21,7 @@ st.set_page_config(
     page_icon="",
     layout="wide"
 )
+inject_css()
 
 st.title(" Simulatore Nuovo Reparto — Pareto & Impatto sui reparti")
 

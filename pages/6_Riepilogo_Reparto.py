@@ -15,10 +15,12 @@ import pandas as pd
 import streamlit as st
 import matplotlib.colors as mcolors
 import altair as alt
+from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe
 
 st.set_page_config(page_title="Riepilogo Stampabile", page_icon="", layout="wide")
+inject_css()
 st.title("Riepilogo Stampabile — Report di Reparto")
 
 # ----- Costanti -----

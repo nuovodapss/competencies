@@ -17,11 +17,13 @@ import pandas as pd
 import streamlit as st
 import altair as alt
 import plotly.express as px
+from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
 
 st.set_page_config(page_title="Clustering DPS", page_icon="", layout="wide")
+inject_css()
 st.title("Clustering DPS — GMM & Profili")
 
 # ---------------------------

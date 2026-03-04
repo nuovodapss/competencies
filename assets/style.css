@@ -1,0 +1,38 @@
+:root{
+  --appgreen:#1B7F5A;
+  --soft:#F5FAF7;
+}
+
+/* Bottoni (st.button e st.download_button) */
+div[data-testid="stButton"] > button,
+div[data-testid="stDownloadButton"] > button{
+  background: var(--appgreen) !important;
+  color: #fff !important;
+  border: 1px solid rgba(0,0,0,.08) !important;
+}
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover{
+  filter: brightness(.95);
+}
+
+/* Aree “selezione” (selectbox/multiselect/text_input) */
+div[data-baseweb="select"] > div,
+div[data-baseweb="input"] > div,
+textarea{
+  background-color: var(--soft) !important;
+}
+
+/* Chip selezioni multiselect */
+span[data-baseweb="tag"]{
+  background-color: var(--appgreen) !important;
+  color:#fff !important;
+}
+span[data-baseweb="tag"] svg{
+  color:#fff !important;
+}
+
+/* Tab attiva (underline verde) */
+button[role="tab"][aria-selected="true"]{
+  color: var(--appgreen) !important;
+  border-bottom-color: var(--appgreen) !important;
+}

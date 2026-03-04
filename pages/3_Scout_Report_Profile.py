@@ -21,11 +21,13 @@ import pandas as pd
 import streamlit as st
 import altair as alt
 import plotly.graph_objects as go
+from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe, code_to_label_map
 from utils.model_cluster import run_clustering
 
 st.set_page_config(page_title="Scout Report", page_icon="", layout="wide")
+inject_css()
 st.title(" Scout Report — Profilo infermiere")
 
 # -------------------- Costanti --------------------

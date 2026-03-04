@@ -2,9 +2,11 @@
 HOMEPAGE — non carica dati. Solo navigazione.
 """
 import streamlit as st
+from utils.style import inject_css
 
 # Config pagina (mostra sidebar multipage, layout ampio)
 st.set_page_config(page_title="APPGrade", page_icon="🩺", layout="wide")
+inject_css()
 
 # Header
 st.title("🩺 APPGrade — Nursing Competencies")

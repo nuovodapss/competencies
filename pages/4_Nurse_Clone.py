@@ -20,9 +20,11 @@ import streamlit as st
 import altair as alt
 import plotly.graph_objects as go
 from sklearn.metrics.pairwise import cosine_similarity
+from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe, code_to_label_map
 st.set_page_config(page_title="Cloner", page_icon="", layout="wide")
+inject_css()
 st.title("Cloner — Profilatore di Similarità")
 
 # -------------------- Costanti UI --------------------
