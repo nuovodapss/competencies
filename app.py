@@ -5,32 +5,35 @@ import streamlit as st
 from utils.style import inject_css
 
 # Config pagina (mostra sidebar multipage, layout ampio)
-st.set_page_config(page_title="APPGrade", page_icon="🩺", layout="wide")
+st.set_page_config(page_title="APPGrade", page_icon="", layout="wide")
 inject_css()
 
 # Header
-st.title("🩺 APPGrade — Nursing Competencies")
+st.title("Applicativo Competenze — DAPSS")
 st.markdown("""
-Benvenuto. Questa app supporta la Direzione delle Professioni Sanitarie nel:
-- analizzare le competenze per **Struttura**,
-- consultare la **matrice personale** per singolo infermiere,
-- esplorare per **competenza** i livelli N/Pav/C/A/E,
-- consultare un **cruscotto KPI**.
+Questa app supporta la Direzione Aziendale delle Professioni Sanitarie e Sociosanitarie nel:
+- Analizzare le competenze per i singoli **Reparti**,
+- Consultare la **matrice personale** per singolo infermiere,
+- Esplorare per **competenza** i livelli secondo P.Benner,
+- Consultare un **cruscotto KPI**.
 """)
-st.info("I dati reali **non** sono nel repository; vengono caricati in locale o da una sorgente sicura.")
 
 # Card di navigazione (le pagine sono nella sidebar)
-st.subheader("Aree")
+st.subheader("Funzioni")
 c1, c2 = st.columns(2)
 with c1:
-    st.markdown("### 🏥 Dashboard generale (Struttura)\nVedi: `1_🏥_Dashboard_Generale` nella sidebar.")
+    st.markdown("###Dashboard Generale (Struttura)\nLa pagina: `Dashboard_Generale` restituisce una visione d'insieme del personale comparto.")
 with c2:
-    st.markdown("### 🧑‍⚕️ Nurse Matrix\nVedi: `2_🧑‍⚕️_Nurse_Matrix` nella sidebar.")
+    st.markdown("###Scout Report\nLa pagina `Scout Report Profile` restituisce la pagina personale di ogni singolo infermiere.")
 c3, c4 = st.columns(2)
 with c3:
-    st.markdown("### 📌 Competenza View\nVedi: `3_📌_Competenza_View` nella sidebar.")
+    st.markdown("###Nurse Clone\nLa pagina `Nurse Clone` restituisce il profilo più simile a partire da un soggetto target.")
 with c4:
-    st.markdown("### 📈 KPI Cruscotto\nVedi: `4_📈_KPI_Cruscotto` nella sidebar.")
+    st.markdown("###Clustering\nLa pagina `Clustering` restituisce la classificazione in base alle caratteristiche simili del personale.")
+with c5:
+    st.markdown("###Riepilogo Reparto\nLa pagina `Riepilogo Reparto` restituisce una visualizzazione del singolo reparto.")
+with c6:
+    st.markdown("###Simulatore\nLa pagina `Simulatore` assiste l'IFO DAPSS nella strutturazione di nuovi reparti allocando le risorse massimizzando l'acquisizione e minimizzando la perdita delle competenze.")
 
 st.markdown("---")
-st.caption("Sviluppo locale • Streamlit multipage • GDPR by design")
+st.caption("Direzione Aziendale delle Professioni Sanitarie e Sociosanitarie • ASST Cremona ")
