@@ -148,3 +148,23 @@ div[data-baseweb="slider"] span{
 [data-baseweb="slider"] span{
     color:#1B7F5A !important;
 }
+
+/* ============================= */
+/* FORCE STREAMLIT PRIMARY COLOR */
+/* ============================= */
+
+:root {
+  --primary-color: #1B7F5A !important;
+  --secondary-color: #1B7F5A !important;
+}
+
+/* slider track attiva */
+.stSlider [data-baseweb="slider"] div[role="slider"]{
+  background-color:#1B7F5A !important;
+  border-color:#1B7F5A !important;
+}
+
+/* numero slider */
+.stSlider span{
+  color:#1B7F5A !important;
+}
