@@ -3,183 +3,135 @@
   --soft:#F5FAF7;
 }
 
-/* Bottoni (st.button e st.download_button) */
+/* ================= */
+/* SIDEBAR           */
+/* ================= */
+
+section[data-testid="stSidebar"]{
+  background-color:#F5FAF7 !important;
+}
+
+
+/* ================= */
+/* BUTTONS           */
+/* ================= */
+
 div[data-testid="stButton"] > button,
 div[data-testid="stDownloadButton"] > button{
   background: var(--appgreen) !important;
-  color: #fff !important;
-  border: 1px solid rgba(0,0,0,.08) !important;
-}
-div[data-testid="stButton"] > button:hover,
-div[data-testid="stDownloadButton"] > button:hover{
-  filter: brightness(.95);
+  color:#fff !important;
+  border:1px solid rgba(0,0,0,.08) !important;
 }
 
-/* Aree “selezione” (selectbox/multiselect/text_input) */
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover{
+  background:#176d4e !important;
+}
+
+
+/* ================= */
+/* INPUT / SELECT    */
+/* ================= */
+
 div[data-baseweb="select"] > div,
 div[data-baseweb="input"] > div,
 textarea{
-  background-color: #FFFFFF !important;
+  background:#ffffff !important;
 }
 
-/* Chip selezioni multiselect */
+div[data-baseweb="select"]:hover,
+div[data-baseweb="input"]:hover{
+  border-color:#1B7F5A !important;
+}
+
+
+/* ================= */
+/* MULTISELECT TAG   */
+/* ================= */
+
 span[data-baseweb="tag"]{
-  background-color: var(--appgreen) !important;
+  background:#1B7F5A !important;
   color:#fff !important;
 }
+
 span[data-baseweb="tag"] svg{
   color:#fff !important;
 }
 
-/* Tab attiva (underline verde) */
-button[role="tab"][aria-selected="true"]{
-  color: var(--appgreen) !important;
-  border-bottom-color: var(--appgreen) !important;
-}
-
-/*sidebar*/
-section[data-testid="stSidebar"]{
-  background-color:#F5FAF7 !important;
-}
-/* ============================= */
-/* UI CONTROLS – APP GREEN THEME */
-/* ============================= */
 
 /* ================= */
-/* SLIDER CORRETTO   */
+/* TABS              */
+/* ================= */
+
+button[role="tab"][aria-selected="true"]{
+  color:#1B7F5A !important;
+  border-bottom-color:#1B7F5A !important;
+}
+
+
+/* ================= */
+/* SLIDER            */
 /* ================= */
 
 /* barra attiva */
-div[data-baseweb="slider"] div[data-testid="stSliderTrack"]{
-    background-color:#1B7F5A !important;
+.stSlider > div > div > div:first-child{
+  background:#1B7F5A !important;
 }
 
-/* pallino slider */
-div[data-baseweb="slider"] div[role="slider"]{
-    background-color:#1B7F5A !important;
-    border:2px solid #ffffff !important;
+/* pallino */
+.stSlider [role="slider"]{
+  background:#1B7F5A !important;
+  border:2px solid #ffffff !important;
 }
 
-/* valore numerico sopra */
-div[data-baseweb="slider"] span{
-    color:#1B7F5A !important;
-}
-
-/* CHECKBOX */
-div[data-baseweb="checkbox"] input:checked + div{
-    background-color:#1B7F5A !important;
-    border-color:#1B7F5A !important;
-}
-
-/* RADIO */
-div[role="radiogroup"] input:checked + div{
-    background-color:#1B7F5A !important;
-    border-color:#1B7F5A !important;
-}
-
-/* TOGGLE */
-div[data-baseweb="switch"] input:checked + div{
-    background-color:#1B7F5A !important;
-}
-
-/* PROGRESS BAR */
-div[data-testid="stProgress"] > div > div{
-    background-color:#1B7F5A !important;
-}
-
-/* ============================= */
-/* HOVER + FOCUS COERENTE VERDE  */
-/* ============================= */
-
-/* focus su input */
-input:focus,
-textarea:focus,
-div[data-baseweb="select"] *:focus{
-    outline: none !important;
-    border-color:#1B7F5A !important;
-    box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
-}
-
-/* hover sui selettori */
-div[data-baseweb="select"]:hover,
-div[data-baseweb="input"]:hover{
-    border-color:#1B7F5A !important;
-}
-
-/* hover bottoni */
-div[data-testid="stButton"] > button:hover,
-div[data-testid="stDownloadButton"] > button:hover{
-    background-color:#176d4e !important;
-}
-
-/* slider hover */
-div[data-baseweb="slider"] div[role="slider"]:hover{
-    box-shadow:0 0 0 4px rgba(27,127,90,0.15);
-}
-/* colore barra attiva slider */
-div[data-baseweb="slider"] div[style*="background"]{
-    background-color:#1B7F5A !important;
-}
-/* numero sopra slider */
-div[data-baseweb="slider"] span{
-    color:#1B7F5A !important;
-}
-/* ================= */
-/* STREAMLIT SLIDER FIX */
-/* ================= */
-
-/* barra attiva (quella rossa) */
-[data-baseweb="slider"] div[style*="background-color: rgb(255"]{
-    background-color:#1B7F5A !important;
-}
-
-/* track attiva alternativa */
-[data-baseweb="slider"] div[aria-valuenow] + div{
-    background-color:#1B7F5A !important;
-}
-
-/* pallino slider */
-[data-baseweb="slider"] div[role="slider"]{
-    background-color:#1B7F5A !important;
-    border:3px solid #ffffff !important;
-}
-
-/* numero sopra slider */
-[data-baseweb="slider"] span{
-    color:#1B7F5A !important;
-}
-
-/* ============================= */
-/* FORCE STREAMLIT PRIMARY COLOR */
-/* ============================= */
-
-:root {
-  --primary-color: #1B7F5A !important;
-  --secondary-color: #1B7F5A !important;
-}
-
-/* slider track attiva */
-.stSlider [data-baseweb="slider"] div[role="slider"]{
-  background-color:#1B7F5A !important;
-  border-color:#1B7F5A !important;
-}
-
-/* numero slider */
+/* numero */
 .stSlider span{
   color:#1B7F5A !important;
 }
-/* ======================================= */
-/* SLIDER: elimina tutto il rosso (#ff4b4b) */
-/* ======================================= */
-.stSlider [data-baseweb="slider"] [style*="255, 75, 75"],
-.stSlider [data-baseweb="slider"] [style*="#ff4b4b"]{
-  background-color:#1B7F5A !important;
-  border-color:#1B7F5A !important;
-  color:#1B7F5A !important;
+
+/* hover slider */
+.stSlider [role="slider"]:hover{
+  box-shadow:0 0 0 4px rgba(27,127,90,0.15);
 }
-/* ============================== */
-/* FILE UPLOADER: NO BORDER ROSSO */
-/* ============================== */
+
+
+/* ================= */
+/* CHECKBOX / RADIO  */
+/* ================= */
+
+div[data-baseweb="checkbox"] input:checked + div{
+  background:#1B7F5A !important;
+  border-color:#1B7F5A !important;
+}
+
+div[role="radiogroup"] input:checked + div{
+  background:#1B7F5A !important;
+  border-color:#1B7F5A !important;
+}
+
+
+/* ================= */
+/* TOGGLE            */
+/* ================= */
+
+div[data-baseweb="switch"] input:checked + div{
+  background:#1B7F5A !important;
+}
+
+
+/* ================= */
+/* PROGRESS BAR      */
+/* ================= */
+
+div[data-testid="stProgress"] > div > div{
+  background:#1B7F5A !important;
+}
+
+
+/* ================= */
+/* FILE UPLOADER     */
+/* ================= */
+
 div[data-testid="stFileUploaderDropzone"],
 div[data-testid="stFileUploaderDropzone"] > div,
 div[data-testid="stFileUploaderDropzone"] > div > div{
@@ -187,14 +139,20 @@ div[data-testid="stFileUploaderDropzone"] > div > div{
   box-shadow:none !important;
 }
 
-/* focus coerente verde */
 div[data-testid="stFileUploaderDropzone"]:focus-within{
   border-color:#1B7F5A !important;
   box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
 }
 
-/* eventuale stato "invalid" */
-div[data-testid="stFileUploader"] [aria-invalid="true"]{
-  border-color:#d1d5db !important;
-  box-shadow:none !important;
+
+/* ================= */
+/* FOCUS INPUT       */
+/* ================= */
+
+input:focus,
+textarea:focus,
+div[data-baseweb="select"] *:focus{
+  outline:none !important;
+  border-color:#1B7F5A !important;
+  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
 }
