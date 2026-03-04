@@ -124,3 +124,27 @@ div[data-baseweb="slider"] div[style*="background"]{
 div[data-baseweb="slider"] span{
     color:#1B7F5A !important;
 }
+/* ================= */
+/* STREAMLIT SLIDER FIX */
+/* ================= */
+
+/* barra attiva (quella rossa) */
+[data-baseweb="slider"] div[style*="background-color: rgb(255"]{
+    background-color:#1B7F5A !important;
+}
+
+/* track attiva alternativa */
+[data-baseweb="slider"] div[aria-valuenow] + div{
+    background-color:#1B7F5A !important;
+}
+
+/* pallino slider */
+[data-baseweb="slider"] div[role="slider"]{
+    background-color:#1B7F5A !important;
+    border:3px solid #ffffff !important;
+}
+
+/* numero sopra slider */
+[data-baseweb="slider"] span{
+    color:#1B7F5A !important;
+}
