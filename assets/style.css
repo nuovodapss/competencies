@@ -45,14 +45,22 @@ section[data-testid="stSidebar"]{
 /* UI CONTROLS – APP GREEN THEME */
 /* ============================= */
 
-/* SLIDER */
+/* ================= */
+/* SLIDER CORRETTO   */
+/* ================= */
+
+/* barra attiva */
+div[data-baseweb="slider"] div[data-testid="stSliderTrack"]{
+    background-color:#1B7F5A !important;
+}
+
+/* pallino slider */
 div[data-baseweb="slider"] div[role="slider"]{
     background-color:#1B7F5A !important;
-    border-color:#1B7F5A !important;
+    border:2px solid #ffffff !important;
 }
-div[data-baseweb="slider"] div{
-    background-color:#1B7F5A !important;
-}
+
+/* valore numerico sopra */
 div[data-baseweb="slider"] span{
     color:#1B7F5A !important;
 }
