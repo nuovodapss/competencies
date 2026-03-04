@@ -178,3 +178,29 @@ div[data-testid="stFileUploaderDropzone"]:focus-within{
 .card p{
   color:#4b5563;
 }
+/* ================================= */
+/* STREAMLIT SLIDER — REMOVE BOX     */
+/* ================================= */
+
+.stSlider [data-baseweb="slider"]{
+    background: transparent !important;
+}
+
+.stSlider [data-baseweb="slider"] > div{
+    background: transparent !important;
+}
+
+/* track base */
+.stSlider [data-baseweb="slider"] > div > div{
+    height:4px !important;
+}
+
+/* track inattiva */
+.stSlider [data-baseweb="slider"] > div > div:last-child{
+    background:#cbd5e1 !important;
+}
+
+/* track attiva */
+.stSlider [data-baseweb="slider"] > div > div:first-child{
+    background:#1B7F5A !important;
+}
