@@ -116,3 +116,11 @@ div[data-testid="stDownloadButton"] > button:hover{
 div[data-baseweb="slider"] div[role="slider"]:hover{
     box-shadow:0 0 0 4px rgba(27,127,90,0.15);
 }
+/* colore barra attiva slider */
+div[data-baseweb="slider"] div[style*="background"]{
+    background-color:#1B7F5A !important;
+}
+/* numero sopra slider */
+div[data-baseweb="slider"] span{
+    color:#1B7F5A !important;
+}
