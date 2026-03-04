@@ -169,3 +169,25 @@ div[data-testid="stFileUploaderDropzone"]:focus-within{
 .card p{
   color:#4b5563;
 }
+
+/* ========================= */
+/* REMOVE SLIDER BACKGROUND  */
+/* ========================= */
+
+/* container slider */
+.stSlider > div{
+  background:transparent !important;
+  padding:0 !important;
+}
+
+/* wrapper interno */
+.stSlider [data-baseweb="slider"]{
+  background:transparent !important;
+}
+
+/* elimina qualsiasi box */
+.stSlider [data-baseweb="slider"] > div{
+  background:#cbd5e1 !important;
+  height:4px !important;
+  border-radius:4px !important;
+}
