@@ -126,7 +126,7 @@ if df_view.empty:
 # ---------------------------
 # Clustering GMM (globale)
 # ---------------------------
-st.markdown("##Modello di clustering (GMM, BIC)")
+st.markdown("## Modello di clustering")
 
 with st.spinner("Calcolo clustering GMM sulle dimensioni DPS…"):
     clust_out = run_clustering(
@@ -153,7 +153,7 @@ else:
     df_view = df_clustered.copy()
 
 # Panoramica cluster global / filtrato
-st.markdown("### Panoramica composizione cluster")
+st.markdown("## Panoramica composizione cluster")
 
 col_info1, col_info2 = st.columns(2)
 
@@ -198,7 +198,7 @@ st.markdown("---")
 # ---------------------------
 #Plot 3D embedding (come Scout Report)
 # ---------------------------
-st.markdown("##Visualizzazione dei Cluster")
+st.markdown("## Visualizzazione dei Cluster")
 
 embedding = clust_out.get("embedding_3d", None)
 
@@ -256,7 +256,7 @@ st.markdown("---")
 # ---------------------------
 # 3️⃣ Composizione cluster per Struttura (100% stacked)
 # ---------------------------
-st.markdown("##Composizione cluster per reparto")
+st.markdown("## Composizione cluster per reparto")
 
 # Costruisco tabella: Struttura × Cluster → %
 comp_rows = []
