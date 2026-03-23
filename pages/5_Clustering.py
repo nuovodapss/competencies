@@ -21,6 +21,8 @@ from utils.style import inject_css
 
 from utils.data_loader import prepare_dataframe
 from utils.model_cluster import run_clustering
+from io import BytesIO
+
 
 st.set_page_config(page_title="Clustering DPS", page_icon="", layout="wide")
 inject_css()
@@ -145,6 +147,31 @@ cluster_names = np.array([label_map[lab] for lab in labels_all])
 df_clustered = df_dims.copy()
 df_clustered["Cluster_raw"] = labels_all
 df_clustered["Cluster"] = cluster_names
+
+# Dataset originale + cluster
+raw_export = raw_df.copy()
+
+# Converto a stringa le chiavi per merge coerente
+for c in ["ID", "Nome", "Cognome", "Struttura"]:
+    if c in raw_export.columns:
+        raw_export[c] = raw_export[c].astype(str)
+
+cluster_meta = df_export.copy()
+
+raw_export = raw_export.merge(
+    cluster_meta,
+    on=["ID", "Nome", "Cognome", "Struttura"],
+    how="left"
+)
+
+xlsx_data = to_excel_bytes(raw_export)
+
+st.download_button(
+    label="Scarica .xlsx",
+    data=xlsx_data,
+    file_name="dataset_originale_con_cluster.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+)
 
 # Vista filtrata con cluster (usiamo i filtri scelti in sidebar)
 if struttura_sel:
