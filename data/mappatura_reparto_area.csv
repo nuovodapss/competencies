@@ -1,0 +1,163 @@
+Struttura,Dimensioni
+Ospedale di Comunità,Transitional care e continuità assistenziale
+Ospedale di Comunità,Prevenzione e tutela della salute
+Ospedale di Comunità,Teleassistenza e sistemi informativi
+IFeC,Transitional care e continuità assistenziale
+IFeC,Prevenzione e tutela della salute
+IFeC,Teleassistenza e sistemi informativi
+COT,Transitional care e continuità assistenziale
+COT,Prevenzione e tutela della salute
+COT,Teleassistenza e sistemi informativi
+Cardiologia,Monitoraggio avanzato e interpretazione fisiopatologica
+Cardiologia,Ventilazione e gestione avanzata delle vie aeree
+Cardiologia,Triage avanzato e prioritarizzazione clinica
+Cardiologia,Emodialisi e tecnologie extracorporee
+Terapia Intensiva,Procurement d’organo
+Terapia Intensiva,Monitoraggio avanzato e interpretazione fisiopatologica
+Terapia Intensiva,Ventilazione e gestione avanzata delle vie aeree
+Terapia Intensiva,Triage avanzato e prioritarizzazione clinica
+Terapia Intensiva,Emodialisi e tecnologie extracorporee
+Gestione Sale Operatorie,Procurement d’organo
+Gestione Sale Operatorie,Monitoraggio avanzato e interpretazione fisiopatologica
+Gestione Sale Operatorie,Ventilazione e gestione avanzata delle vie aeree
+Gestione Sale Operatorie,Triage avanzato e prioritarizzazione clinica
+Gestione Sale Operatorie,Emodialisi e tecnologie extracorporee
+Gestione Sale Operatorie,Preparazione e allestimento della sala
+Gestione Sale Operatorie,Gestione assistito e sicurezza peri-procedurale
+Gestione Sale Operatorie,Tecnologie dispositivi e strumentazione
+Gestione Sale Operatorie,Collaborazione tecnico-procedurale e workflow sterile
+Gestione Sale Operatorie,Reprocessing tracciabilità e controllo del rischio
+Angiografia,Preparazione e allestimento della sala
+Angiografia,Gestione assistito e sicurezza peri-procedurale
+Angiografia,Tecnologie dispositivi e strumentazione
+Angiografia,Collaborazione tecnico-procedurale e workflow sterile
+Angiografia,Reprocessing tracciabilità e controllo del rischio
+Emodinamica,Preparazione e allestimento della sala
+Emodinamica,Gestione assistito e sicurezza peri-procedurale
+Emodinamica,Tecnologie dispositivi e strumentazione
+Emodinamica,Collaborazione tecnico-procedurale e workflow sterile
+Emodinamica,Reprocessing tracciabilità e controllo del rischio
+Endoscopia,Preparazione e allestimento della sala
+Endoscopia,Gestione assistito e sicurezza peri-procedurale
+Endoscopia,Tecnologie dispositivi e strumentazione
+Endoscopia,Collaborazione tecnico-procedurale e workflow sterile
+Endoscopia,Reprocessing tracciabilità e controllo del rischio
+Nefrologia,Gestione clinica avanzata della malattia renale
+Nefrologia,Emodialisi e tecnologie extracorporee
+Nefrologia,Accessi dialitici e terapie peritoneali
+Emodialisi,Gestione clinica avanzata della malattia renale
+Emodialisi,Emodialisi e tecnologie extracorporee
+Emodialisi,Accessi dialitici e terapie peritoneali
+Oncologia,Terapie oncologiche sistemiche e sicurezza farmacologica
+Oncologia,Genomica e medicina personalizzata
+Oncologia,Navigazione oncologica e survivorship avanzata
+Oncologia,Ricerca clinica e innovazione terapeutica
+Oncologia,Gestione perioperatoria avanzata
+Oncologia,Monitoraggio clinico e gestione delle complicanze
+Oncologia,Gestione avanzata di ferite e dispositivi
+Oncologia,Prevenzione e sicurezza chirurgica
+Ematologia,Terapie oncologiche sistemiche e sicurezza farmacologica
+Ematologia,Genomica e medicina personalizzata
+Ematologia,Navigazione oncologica e survivorship avanzata
+Ematologia,Ricerca clinica e innovazione terapeutica
+DH Oncologico,Terapie oncologiche sistemiche e sicurezza farmacologica
+DH Oncologico,Genomica e medicina personalizzata
+DH Oncologico,Navigazione oncologica e survivorship avanzata
+DH Oncologico,Ricerca clinica e innovazione terapeutica
+Breast Unit,Terapie oncologiche sistemiche e sicurezza farmacologica
+Breast Unit,Genomica e medicina personalizzata
+Breast Unit,Navigazione oncologica e survivorship avanzata
+Breast Unit,Ricerca clinica e innovazione terapeutica
+Chirurgia Generale,Gestione perioperatoria avanzata
+Chirurgia Generale,Monitoraggio clinico e gestione delle complicanze
+Chirurgia Generale,Gestione avanzata di ferite e dispositivi
+Chirurgia Generale,Prevenzione e sicurezza chirurgica
+Chirurgia Multispecialistica,Gestione perioperatoria avanzata
+Chirurgia Multispecialistica,Monitoraggio clinico e gestione delle complicanze
+Chirurgia Multispecialistica,Gestione avanzata di ferite e dispositivi
+Chirurgia Multispecialistica,Prevenzione e sicurezza chirurgica
+Ortopedia,Gestione perioperatoria avanzata
+Ortopedia,Monitoraggio clinico e gestione delle complicanze
+Ortopedia,Gestione avanzata di ferite e dispositivi
+Ortopedia,Prevenzione e sicurezza chirurgica
+Neurochirurgia,Gestione perioperatoria avanzata
+Neurochirurgia,Monitoraggio clinico e gestione delle complicanze
+Neurochirurgia,Gestione avanzata di ferite e dispositivi
+Neurochirurgia,Prevenzione e sicurezza chirurgica
+Neurochirurgia,Procurement d’organo
+Neurochirurgia,Monitoraggio avanzato e interpretazione fisiopatologica
+Neurochirurgia,Ventilazione e gestione avanzata delle vie aeree
+Neurochirurgia,Triage avanzato e prioritarizzazione clinica
+Week Surgery,Gestione perioperatoria avanzata
+Week Surgery,Monitoraggio clinico e gestione delle complicanze
+Week Surgery,Gestione avanzata di ferite e dispositivi
+Week Surgery,Prevenzione e sicurezza chirurgica
+Patologia Neonatale,Adattamento neonatale e valutazione clinica
+Patologia Neonatale,Nutrizione e supporto all’allattamento
+Patologia Neonatale,Monitoraggio clinico e prevenzione complicanze
+Patologia Neonatale,Screening e procedure neonatali
+Patologia Neonatale,Valutazione clinica pediatrica avanzata
+Patologia Neonatale,Gestione terapeutica pediatrica
+Pronto Soccorso,Monitoraggio avanzato e interpretazione fisiopatologica
+Pronto Soccorso,Ventilazione e gestione avanzata delle vie aeree
+Pronto Soccorso,Triage avanzato e prioritarizzazione clinica
+Pneumologia,Gestione perioperatoria avanzata
+Pneumologia,Monitoraggio clinico e gestione delle complicanze
+Pneumologia,Gestione avanzata di ferite e dispositivi
+Pneumologia,Prevenzione e sicurezza chirurgica
+Pneumologia,Monitoraggio avanzato e interpretazione fisiopatologica
+Pneumologia,Ventilazione e gestione avanzata delle vie aeree
+Neurologia,Gestione perioperatoria avanzata
+Neurologia,Monitoraggio clinico e gestione delle complicanze
+Neurologia,Gestione avanzata di ferite e dispositivi
+Neurologia,Prevenzione e sicurezza chirurgica
+Neurologia,Monitoraggio avanzato e interpretazione fisiopatologica
+Neurologia,Ventilazione e gestione avanzata delle vie aeree
+Psichiatria Area Riablitativa,Valutazione clinica psichiatrica avanzata
+Psichiatria Area Riablitativa,Gestione crisi e rischio psichiatrico
+Psichiatria Area Riablitativa,Terapie psicofarmacologiche e trattamenti specialistici
+Psichiatria Area Riablitativa,Riabilitazione psicosociale e recovery
+Psichiatria Area Riablitativa,Tutela legale e misure restrittive
+Psichiatria Area Riablitativa,Lavoro di rete
+Psichiatria Area Riablitativa,Relazione
+CRA,Valutazione clinica psichiatrica avanzata
+CRA,Gestione crisi e rischio psichiatrico
+CRA,Terapie psicofarmacologiche e trattamenti specialistici
+CRA,Riabilitazione psicosociale e recovery
+CRA,Tutela legale e misure restrittive
+CRA,Lavoro di rete
+CRA,Relazione
+SPDC,Valutazione clinica psichiatrica avanzata
+SPDC,Gestione crisi e rischio psichiatrico
+SPDC,Terapie psicofarmacologiche e trattamenti specialistici
+SPDC,Riabilitazione psicosociale e recovery
+SPDC,Tutela legale e misure restrittive
+SPDC,Lavoro di rete
+SPDC,Relazione
+Ginecologia,Gestione perioperatoria avanzata
+Ginecologia,Monitoraggio clinico e gestione delle complicanze
+Ginecologia,Gestione avanzata di ferite e dispositivi
+Ginecologia,Prevenzione e sicurezza chirurgica
+Ginecologia,Gestione del rischio ostetrico ginecologico
+Pediatria,Adattamento neonatale e valutazione clinica
+Pediatria,Nutrizione e supporto all’allattamento
+Pediatria,Monitoraggio clinico e prevenzione complicanze
+Pediatria,Screening e procedure neonatali
+Pediatria,Valutazione clinica pediatrica avanzata
+Pediatria,Gestione terapeutica pediatrica
+Pediatria,Valutazione clinica psichiatrica avanzata
+Pediatria,Terapie psicofarmacologiche e trattamenti specialistici
+Pediatria,Riabilitazione psicosociale e recovery
+Pediatria,Tutela legale e misure restrittive
+Pediatria,Lavoro di rete
+Pediatria,Relazione
+Pediatria,Triage avanzato e prioritarizzazione clinica
+Patologia Neonatale,Adattamento neonatale e valutazione clinica
+Patologia Neonatale,Nutrizione e supporto all’allattamento
+Patologia Neonatale,Monitoraggio clinico e prevenzione complicanze
+Patologia Neonatale,Screening e procedure neonatali
+Patologia Neonatale,Valutazione clinica pediatrica avanzata
+Patologia Neonatale,Gestione terapeutica pediatrica
+Patologia Neonatale,Monitoraggio avanzato e interpretazione fisiopatologica
+Patologia Neonatale,Ventilazione e gestione avanzata delle vie aeree
+Patologia Neonatale,Triage avanzato e prioritarizzazione clinica
