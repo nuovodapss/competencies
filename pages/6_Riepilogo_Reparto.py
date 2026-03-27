@@ -56,6 +56,7 @@ DIMENSIONS_ORDER = get_transversal_dimensions(catalog)
 with st.sidebar:
     strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
     struttura_sel = st.selectbox("Seleziona Struttura", strutture)
+    famiglie_sel = st.multiselect("Famiglie competenze", ["Trasversali", "Specifiche"], default=["Trasversali", "Specifiche"])
 
 if not struttura_sel:
     st.warning(" Seleziona una struttura per generare il riepilogo.")
@@ -69,44 +70,61 @@ if df_view.empty:
 
 st.markdown(f"###  Struttura: **{struttura_sel}**")
 
-st.markdown("#### Media reparto per ciascuna dimensione (0–100)")
-dims_mean = df_view[DIMENSIONS_ORDER].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
-dims_mean["Media"] = dims_mean["Media"].round(1)
-chart_mean = (
-    alt.Chart(dims_mean)
-    .mark_bar(**BAR_BORDER)
-    .encode(x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])), y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None), color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None), tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")])
-    .properties(height=max(280, 30 * len(DIMENSIONS_ORDER)))
-)
-st.altair_chart(chart_mean, use_container_width=True)
-
-st.markdown("#### Matrice infermieri × dimensioni")
-mat = df_view[["Cognome", "Nome"] + DIMENSIONS_ORDER].copy()
-mat["Infermiere"] = mat["Cognome"].astype(str) + " " + mat["Nome"].astype(str)
-heat_df = mat[["Infermiere"] + DIMENSIONS_ORDER].melt(id_vars="Infermiere", var_name="Dimensione", value_name="Score")
-heat = (
-    alt.Chart(heat_df)
-    .mark_rect(stroke="white")
-    .encode(x=alt.X("Dimensione:N", sort=DIMENSIONS_ORDER, title=None), y=alt.Y("Infermiere:N", sort=alt.SortField(field="Infermiere"), title=None), color=alt.Color("Score:Q", scale=COLOR_SCALE, legend=None), tooltip=["Infermiere:N", "Dimensione:N", alt.Tooltip("Score:Q", format=".1f")])
-    .properties(height=max(240, 24 * mat.shape[0]))
-)
-st.altair_chart(heat, use_container_width=True)
-
-st.markdown("#### Specifiche attive della struttura")
-active_spec_dims = [d for d in get_active_specific_dimensions_for_structure(struttura_sel, structure_map) if d in df_view_spec.columns]
-if active_spec_dims:
-    spec_mean = df_view_spec[active_spec_dims].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
-    spec_mean["Media"] = spec_mean["Media"].round(1)
-    spec_chart = (
-        alt.Chart(spec_mean)
+if "Trasversali" in famiglie_sel:
+    st.markdown("#### Media reparto per ciascuna dimensione (0–100)")
+    dims_mean = df_view[DIMENSIONS_ORDER].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
+    dims_mean["Media"] = dims_mean["Media"].round(1)
+    chart_mean = (
+        alt.Chart(dims_mean)
         .mark_bar(**BAR_BORDER)
-        .encode(x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])), y=alt.Y("Dimensione:N", sort=active_spec_dims, title=None), color=alt.Color("Media:Q", scale=GREEN_SCALE, legend=None), tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")])
-        .properties(height=max(220, 28 * len(active_spec_dims)))
+        .encode(
+            x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None),
+            tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")],
+        )
+        .properties(height=max(280, 30 * len(DIMENSIONS_ORDER)))
     )
-    st.altair_chart(spec_chart, use_container_width=True)
-    st.dataframe(spec_mean, hide_index=True, use_container_width=True)
-else:
-    st.info("Nessuna dimensione specifica attiva per questa struttura.")
+    st.altair_chart(chart_mean, use_container_width=True)
+
+    st.markdown("#### Matrice infermieri × dimensioni")
+    mat = df_view[["Cognome", "Nome"] + DIMENSIONS_ORDER].copy()
+    mat["Infermiere"] = mat["Cognome"].astype(str) + " " + mat["Nome"].astype(str)
+    heat_df = mat[["Infermiere"] + DIMENSIONS_ORDER].melt(id_vars="Infermiere", var_name="Dimensione", value_name="Score")
+    heat = (
+        alt.Chart(heat_df)
+        .mark_rect(stroke="white")
+        .encode(
+            x=alt.X("Dimensione:N", sort=DIMENSIONS_ORDER, title=None),
+            y=alt.Y("Infermiere:N", sort=alt.SortField(field="Infermiere"), title=None),
+            color=alt.Color("Score:Q", scale=COLOR_SCALE, legend=None),
+            tooltip=["Infermiere:N", "Dimensione:N", alt.Tooltip("Score:Q", format=".1f")],
+        )
+        .properties(height=max(240, 24 * mat.shape[0]))
+    )
+    st.altair_chart(heat, use_container_width=True)
+
+active_spec_dims = [d for d in get_active_specific_dimensions_for_structure(struttura_sel, structure_map) if d in df_view_spec.columns]
+if "Specifiche" in famiglie_sel:
+    st.markdown("#### Specifiche attive della struttura")
+    if active_spec_dims:
+        spec_mean = df_view_spec[active_spec_dims].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
+        spec_mean["Media"] = spec_mean["Media"].round(1)
+        spec_chart = (
+            alt.Chart(spec_mean)
+            .mark_bar(**BAR_BORDER)
+            .encode(
+                x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])),
+                y=alt.Y("Dimensione:N", sort=active_spec_dims, title=None),
+                color=alt.Color("Media:Q", scale=GREEN_SCALE, legend=None),
+                tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")],
+            )
+            .properties(height=max(220, 28 * len(active_spec_dims)))
+        )
+        st.altair_chart(spec_chart, use_container_width=True)
+        st.dataframe(spec_mean, hide_index=True, use_container_width=True)
+    else:
+        st.info("Nessuna dimensione specifica attiva per questa struttura.")
 
 st.markdown("#### KPI rapidi")
 col1, col2, col3 = st.columns(3)

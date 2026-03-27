@@ -116,14 +116,13 @@ with st.sidebar:
     st.markdown("### Filtri clustering")
     strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
     struttura_sel = st.multiselect("Struttura (vuoto = tutte)", strutture, default=[])
-    mode = st.selectbox("Base clustering", ["Solo Trasversali", "Solo Specifiche", "Trasversali + Specifiche"])
+    famiglie_sel = st.multiselect("Famiglie competenze", ["Trasversali", "Specifiche"], default=["Trasversali", "Specifiche"])
     spec_pool = [d for d in get_active_specific_dimensions_for_selection(struttura_sel, structure_map) if d in df_spec_dims.columns]
-    if mode == "Solo Trasversali":
-        feature_options = trans_cols
-    elif mode == "Solo Specifiche":
-        feature_options = spec_pool
-    else:
-        feature_options = trans_cols + spec_pool
+    feature_options = []
+    if "Trasversali" in famiglie_sel:
+        feature_options.extend(trans_cols)
+    if "Specifiche" in famiglie_sel:
+        feature_options.extend(spec_pool)
     selected_features = st.multiselect("Dimensioni incluse", feature_options, default=feature_options)
     st.markdown("### Parametri embedding 3D")
     point_size = st.slider("Dimensione punti", 3, 14, 7, 1)
@@ -167,7 +166,7 @@ bic_table = clust_out["bic_table"].copy()
 df_clustered = build_clustered_dataframe(feature_df, clust_out, selected_features)
 df_view = df_clustered.copy()
 
-st.caption(f"K ottimale (BIC): **{k_opt}** · Perimetro: **{mode}**")
+st.caption(f"K ottimale (BIC): **{k_opt}** · Perimetro: **{', ' .join(famiglie_sel)}**")
 with st.expander("Tabella BIC"):
     if "BIC" in bic_table.columns:
         bic_table["BIC"] = pd.to_numeric(bic_table["BIC"], errors="coerce").round(2)

@@ -255,6 +255,41 @@ def compute_specific_dimensions(df_recoded: pd.DataFrame, catalog: pd.DataFrame,
     return out
 
 
+
+
+def get_transversal_codes(catalog: pd.DataFrame) -> List[str]:
+    return catalog.loc[catalog["Tipo"] == "Trasversale", "Codice"].astype(str).tolist()
+
+
+def get_specific_codes(catalog: pd.DataFrame) -> List[str]:
+    return catalog.loc[catalog["Tipo"] == "Specifica", "Codice"].astype(str).tolist()
+
+
+def get_active_specific_codes_for_structure(struttura: str, catalog: pd.DataFrame, structure_map: Optional[pd.DataFrame] = None) -> List[str]:
+    dims = get_active_specific_dimensions_for_structure(struttura, structure_map)
+    out: List[str] = []
+    for dim in dims:
+        for code in get_codes_for_dimension(catalog, dim, tipo="Specifica"):
+            if code not in out:
+                out.append(code)
+    return out
+
+
+def get_active_specific_codes_for_selection(selected_structures: List[str], catalog: pd.DataFrame, structure_map: Optional[pd.DataFrame] = None) -> List[str]:
+    dims = get_active_specific_dimensions_for_selection(selected_structures, structure_map)
+    out: List[str] = []
+    for dim in dims:
+        for code in get_codes_for_dimension(catalog, dim, tipo="Specifica"):
+            if code not in out:
+                out.append(code)
+    return out
+
+
+def merge_dimension_frames(df_trans: pd.DataFrame, df_spec: pd.DataFrame) -> pd.DataFrame:
+    base_cols = [c for c in IDENTITY_COLS if c in df_trans.columns]
+    spec_cols = [c for c in df_spec.columns if c not in base_cols]
+    return df_trans.merge(df_spec[base_cols + spec_cols], on=base_cols, how="left")
+
 def code_to_label_map(catalog: pd.DataFrame) -> Dict[str, str]:
     label_col = "Competenza" if "Competenza" in catalog.columns else "Etichetta"
     return dict(zip(catalog["Codice"].astype(str), catalog[label_col].astype(str)))

@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 from sklearn.metrics.pairwise import cosine_similarity
 from utils.style import inject_css
 
-from utils.data_loader import prepare_dataframe, code_to_label_map, get_transversal_dimensions
+from utils.data_loader import prepare_dataframe, code_to_label_map, get_transversal_dimensions, load_default_mapping, compute_specific_dimensions, get_active_specific_dimensions_for_selection
 
 st.set_page_config(page_title="Cloner", page_icon="", layout="wide")
 inject_css()
@@ -49,6 +49,8 @@ if raw_df is None:
     st.stop()
 
 df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, None)
+structure_map = load_default_mapping()
+df_spec_dims = compute_specific_dimensions(df_rec, catalog, structure_map)
 CODE_TO_LABEL = code_to_label_map(catalog)
 TRANS_DIMS = get_transversal_dimensions(catalog)
 DIMS_USED = [d for d in TRANS_DIMS if d in df_dims.columns]
@@ -69,6 +71,7 @@ with st.sidebar:
     st.markdown("### Selezione pool e target")
     strutture = sorted(df_std["Struttura"].dropna().astype(str).unique().tolist())
     strutture_sel = st.multiselect("Strutture pool (opzionale)", strutture)
+    famiglie_sel = st.multiselect("Famiglie competenze", ["Trasversali", "Specifiche"], default=["Trasversali", "Specifiche"])
     pool_df_std = df_std.copy()
     if strutture_sel:
         pool_df_std = pool_df_std[pool_df_std["Struttura"].isin(strutture_sel)]
@@ -81,7 +84,13 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown("### Filtri competenze")
-    dims_sel = st.multiselect("Dimensioni DPS", [d for d in all_dim_order if d in dim_to_cols])
+    spec_active = [d for d in get_active_specific_dimensions_for_selection(strutture_sel, structure_map) if d in dim_to_cols]
+    dim_options = []
+    if "Trasversali" in famiglie_sel:
+        dim_options.extend([d for d in DIMS_USED if d in dim_to_cols])
+    if "Specifiche" in famiglie_sel:
+        dim_options.extend(spec_active)
+    dims_sel = st.multiselect("Dimensioni", dim_options)
     if not dims_sel:
         st.info("Seleziona almeno una **Dimensione** per continuare.")
         st.stop()
