@@ -1,142 +1,239 @@
+# =====================================================================
+# 7_Simulatore Nuovo Reparto — Pareto + Top 3 Scenari + Swap Manuale
+# =====================================================================
 
+import os
 import random
-import numpy as np
 import pandas as pd
+import numpy as np
 import streamlit as st
 import altair as alt
-
 from utils.style import inject_css
-from utils.data_loader import prepare_app_data
+
+from utils.data_loader import prepare_dataframe, get_transversal_dimensions
 from utils.model_cluster import run_clustering
-from utils.page_helpers import load_sources, validation_box, heatmap_from_matrix, series_to_heatmap
 
 st.set_page_config(page_title="Simulatore Nuovo Reparto", page_icon="", layout="wide")
 inject_css()
-st.title("Simulatore Nuovo Reparto")
+st.title(" Simulatore Nuovo Reparto — Pareto & Impatto sui reparti")
 
-raw_df, guide_df, mapping_df = load_sources("sim", need_mapping=False)
-app_data = prepare_app_data(raw_df, guide_df, mapping_df)
-validation_box(app_data["validation"])
+BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
+COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
+HEAT_GREEN = alt.Scale(domain=[0, 100], range=["#edf8ee", "#1b7f5a"])
 
-df_dims = app_data["df_trans_dims"].copy()
-dps_cols = app_data["transversal_dimensions"]
+excel_env = os.getenv("EXCEL_PATH", "").strip()
+with st.expander("Sorgente dati"):
+    st.write(
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Guida competenze** e **mappatura reparto-area**: integrate nell'applicativo."
+    )
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_sim")
 
-for c in ["ID", "Nome", "Cognome", "Struttura"]:
-    df_dims[c] = df_dims[c].astype(str)
+raw_df, src_msg = None, ""
+if excel_env:
+    try:
+        raw_df = pd.read_excel(excel_env)
+        src_msg = f"Definitivo da EXCEL_PATH: `{excel_env}`"
+    except Exception as e:
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+elif uploaded_def is not None:
+    try:
+        raw_df = pd.read_excel(uploaded_def)
+        src_msg = "Definitivo da upload"
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
 
+st.caption(f"**Sorgente dati**: {src_msg} · Guida e mappatura integrate nel repository")
+if raw_df is None:
+    st.stop()
+
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df, None)
+ALL_DPS = [d for d in get_transversal_dimensions(catalog) if d in df_dims.columns]
+
+# Cluster globale per mostrare mix nel team
 try:
-    clust_out = run_clustering(df_dims[["ID", "Nome", "Cognome", "Struttura"] + dps_cols].copy(), dps_cols)
-    df_dims["Cluster"] = [f"Cluster {int(x)}" for x in clust_out["labels"].tolist()]
+    clust_input = df_dims.dropna(subset=ALL_DPS).copy()
+    clust_out = run_clustering(clust_input.copy(), ALL_DPS, k_min=2, k_max=8, random_state=42)
+    labels = pd.Series(clust_out["labels"]).astype(int).tolist()
+    clust_input["Cluster"] = [f"Cluster {x}" for x in labels]
+    df_dims = df_dims.merge(clust_input[["ID", "Cluster"]], on="ID", how="left")
 except Exception:
-    df_dims["Cluster"] = "n.d."
+    df_dims["Cluster"] = pd.NA
 
 with st.sidebar:
-    strutture = sorted(df_dims["Struttura"].dropna().unique().tolist())
-    donor_sel = st.multiselect("Reparti DONOR", strutture, default=strutture[: min(3, len(strutture))])
-    dps_used = st.multiselect("Dimensioni DPS da ottimizzare", dps_cols, default=dps_cols)
-    n_team = st.slider("Numero infermieri del nuovo reparto", min_value=2, max_value=20, value=6)
-    n_iter = st.slider("Scenari casuali", min_value=100, max_value=3000, value=800, step=100)
-    run_btn = st.button("Genera scenari (Pareto)")
+    st.markdown("### ⚙ Parametri Simulazione")
+    strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
+    donor_sel = st.multiselect("Reparti DONOR (da cui pescare)", strutture, default=strutture)
+    st.markdown("###  Competenze / Dimensioni DPS")
+    dps_used = st.multiselect("Seleziona le dimensioni DPS da considerare", ALL_DPS, default=ALL_DPS)
+    n_team = st.slider("Numero infermieri nel nuovo reparto", min_value=2, max_value=40, value=8, step=1)
+    n_iter = st.slider("Iterazioni MonteCarlo", min_value=500, max_value=20000, value=6000, step=500)
+    run_btn = st.button(" Genera scenari")
 
 if not donor_sel or not dps_used:
     st.info("Seleziona almeno un reparto donor e una dimensione DPS.")
     st.stop()
 
 pool = df_dims[df_dims["Struttura"].isin(donor_sel)].copy()
-if len(pool) < n_team:
-    st.warning("Il pool selezionato è troppo piccolo per la numerosità del nuovo reparto.")
+if pool.shape[0] < n_team:
+    st.error("Il pool disponibile è più piccolo del numero richiesto di infermieri.")
     st.stop()
 
-def is_dominated(sol, other):
-    return (other["gain"] >= sol["gain"] and other["loss"] <= sol["loss"]) and (other["gain"] > sol["gain"] or other["loss"] < sol["loss"])
+baseline = float(pool[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())
 
-def run_simulation(pool_df, dims, n_team, n_iter):
-    baseline = pool_df[dims].mean().mean()
+
+def is_dominated(a, b):
+    return (b["gain"] >= a["gain"] and b["loss"] <= a["loss"]) and (b["gain"] > a["gain"] or b["loss"] < a["loss"])
+
+
+def run_simulation(pool_df: pd.DataFrame, dps_cols: list[str], n_team: int, n_iter: int):
     all_ids = pool_df["ID"].tolist()
     sols = []
     for _ in range(n_iter):
         team_ids = random.sample(all_ids, n_team)
         team = pool_df[pool_df["ID"].isin(team_ids)]
         remaining = pool_df[~pool_df["ID"].isin(team_ids)]
-        gain = float(team[dims].mean().mean())
-        loss = float(max(0, baseline - remaining[dims].mean().mean())) if len(remaining) > 0 else float(baseline)
-        sols.append({"gain": gain, "loss": loss, "team_ids": team_ids})
-    pareto = []
-    for s in sols:
-        if not any(is_dominated(s, t) for t in sols if t is not s):
-            pareto.append(s)
+        gain = team[dps_cols].apply(pd.to_numeric, errors="coerce").mean().mean()
+        loss = max(0, baseline - remaining[dps_cols].apply(pd.to_numeric, errors="coerce").mean().mean()) if len(remaining) > 0 else baseline
+        sols.append({"gain": float(gain), "loss": float(loss), "team_ids": team_ids})
+    pareto = [s for s in sols if not any(is_dominated(s, t) for t in sols if t is not s)]
     return sols, pareto
 
-if run_btn or "sim_results" not in st.session_state:
+params_current = {"donor_sel": donor_sel, "dps_used": tuple(dps_used), "n_team": n_team, "n_iter": n_iter}
+need_run = False
+if "sim_results" not in st.session_state:
+    need_run = True
+elif run_btn:
+    need_run = True
+else:
+    old = st.session_state["sim_results"]["params"]
+    if old != params_current:
+        st.info("⚠ Parametri modificati rispetto all'ultima simulazione. Premi 'Genera scenari' per aggiornare.")
+        need_run = False
+
+if need_run:
     sols, pareto = run_simulation(pool, dps_used, n_team, n_iter)
     if not pareto:
-        st.error("Nessuno scenario Pareto trovato.")
+        st.error("Nessuno scenario Pareto trovato (controlla parametri).")
         st.stop()
-    top3 = sorted(pareto, key=lambda x: (-x["gain"], x["loss"]))[:3]
-    st.session_state["sim_results"] = {"pareto": pareto, "top3": top3, "donor_sel": donor_sel, "dps_used": dps_used, "n_team": n_team}
+    pareto_sorted = sorted(pareto, key=lambda x: (-x["gain"], x["loss"]))
+    top3 = pareto_sorted[:3]
+    st.session_state["sim_results"] = {"solutions": sols, "pareto": pareto, "top3": top3, "params": params_current}
+
+if "sim_results" not in st.session_state:
+    st.stop()
 
 sim = st.session_state["sim_results"]
 pareto = sim["pareto"]
 top3 = sim["top3"]
+sess_params = sim["params"]
+donor_sel = sess_params["donor_sel"]
+dps_used = list(sess_params["dps_used"])
+pool = df_dims[df_dims["Struttura"].isin(donor_sel)].copy()
+baseline = float(pool[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())
 
-st.subheader("Scenari Pareto selezionati")
+st.subheader(" Scenari Pareto selezionati (Top 3)")
 for i, s in enumerate(top3, start=1):
-    st.markdown(f"- **Scenario {i}** → Gain: `{s['gain']:.1f}` · Loss media donor: `{s['loss']:.1f}` · Team: `{len(s['team_ids'])}`")
+    st.markdown(f"- **Scenario {i}** → Gain nuovo reparto: `{s['gain']:.1f}` · Loss reparti DONOR: `{s['loss']:.1f}` · Team: `{len(s['team_ids'])}` infermieri")
 
-pareto_df = pd.DataFrame([{"Gain": s["gain"], "Loss": s["loss"]} for s in pareto])
-top_df = pd.DataFrame([{"Gain": s["gain"], "Loss": s["loss"], "Scenario": f"Scenario {i+1}"} for i, s in enumerate(top3)])
-
-chart = alt.Chart(pareto_df).mark_circle(size=50, opacity=0.25).encode(
-    x=alt.X("Gain:Q", title="Gain medio DPS nuovo reparto"),
-    y=alt.Y("Loss:Q", title="Loss medio DPS donor"),
-)
-highlight = alt.Chart(top_df).mark_circle(size=180, stroke="black").encode(
-    x="Gain:Q", y="Loss:Q", color=alt.value("#1B7F5A"), tooltip=["Scenario", "Gain", "Loss"]
-)
-st.altair_chart(chart + highlight, use_container_width=True)
-
-baseline_pool = pool[dps_used].mean()
+all_pareto_df = pd.DataFrame([{"Gain": s["gain"], "Loss": s["loss"]} for s in pareto])
+top3_df = pd.DataFrame([{"Gain": s["gain"], "Loss": s["loss"], "Scenario": i+1} for i, s in enumerate(top3)])
+st.subheader(" Pareto Frontier (Gain vs Loss)")
+base_scatter = alt.Chart(all_pareto_df).mark_circle(size=40, opacity=0.3).encode(x=alt.X("Gain:Q", title="Gain medio DPS nuovo reparto"), y=alt.Y("Loss:Q", title="Loss medio DPS reparti donor"))
+highlight = alt.Chart(top3_df).mark_circle(size=200, stroke="black").encode(x="Gain:Q", y="Loss:Q", color=alt.value("#1a9641"), tooltip=["Scenario", "Gain", "Loss"])
+st.altair_chart(base_scatter + highlight, use_container_width=True)
 
 for idx, scen in enumerate(top3, start=1):
     st.markdown("---")
-    st.markdown(f"## Scenario {idx}")
-    team = pool[pool["ID"].isin(scen["team_ids"])].copy()
-    remaining = pool[~pool["ID"].isin(scen["team_ids"])].copy()
+    st.markdown(f"##  Scenario {idx} — Nuovo reparto")
+    override_key = f"team_override_{idx}"
+    base_team_ids = scen["team_ids"]
+    current_team_ids = st.session_state.get(override_key, base_team_ids)
+    team = pool[pool["ID"].isin(current_team_ids)].copy()
+    remaining = pool[~pool["ID"].isin(current_team_ids)].copy()
+    gain_cur = float(team[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())
+    loss_cur = float(max(0, baseline - remaining[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())) if len(remaining) > 0 else baseline
+    st.markdown(f"**Stato attuale scenario {idx}** → Gain: `{gain_cur:.1f}` · Loss: `{loss_cur:.1f}` · Team: `{len(current_team_ids)}` infermieri")
 
-    st.markdown("### Profilo del nuovo reparto")
-    new_profile = team[dps_used].mean().round(1)
-    series_to_heatmap(new_profile, "Nuovo reparto", title="Heatmap profilo DPS")
+    st.markdown("###  Sostituzione manuale di un infermiere")
+    if not team.empty:
+        team["Label"] = team["ID"].astype(str) + " " + team["Nome"].astype(str) + " " + team["Cognome"].astype(str) + ", " + team["Struttura"].astype(str)
+        lbl_remove = st.selectbox("Infermiere da TOGLIERE dal nuovo reparto", team["Label"].tolist(), key=f"remove_{idx}")
+        label_to_id_team = dict(zip(team["Label"], team["ID"]))
+        candidates = remaining.copy()
+        if not candidates.empty:
+            candidates["Label"] = candidates["ID"].astype(str) + " " + candidates["Nome"].astype(str) + " " + candidates["Cognome"].astype(str) + ", " + candidates["Struttura"].astype(str)
+            lbl_add = st.selectbox("Infermiere da INSERIRE nel nuovo reparto", candidates["Label"].tolist(), key=f"add_{idx}")
+            label_to_id_cand = dict(zip(candidates["Label"], candidates["ID"]))
+            if st.button(" Applica sostituzione in questo scenario", key=f"swap_btn_{idx}"):
+                rm_id = label_to_id_team[lbl_remove]
+                add_id = label_to_id_cand[lbl_add]
+                new_ids = [i for i in current_team_ids if i != rm_id]
+                if add_id not in new_ids:
+                    new_ids.append(add_id)
+                st.session_state[override_key] = new_ids
+                st.success("Sostituzione applicata. Scenario aggiornato.")
+                st.rerun()
 
-    st.markdown("### Cluster mix del nuovo reparto")
-    if "Cluster" in team.columns:
-        mix = team["Cluster"].value_counts(normalize=True).mul(100).reset_index()
-        mix.columns = ["Cluster", "Perc"]
-        heatmap_from_matrix(mix.assign(Riga="Nuovo reparto"), "Riga", "Cluster", "Perc", title="Distribuzione cluster", domain=[0, 100], percent=True)
+    current_team_ids = st.session_state.get(override_key, base_team_ids)
+    team = pool[pool["ID"].isin(current_team_ids)].copy()
+    remaining = pool[~pool["ID"].isin(current_team_ids)].copy()
+    gain_cur = float(team[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())
+    loss_cur = float(max(0, baseline - remaining[dps_used].apply(pd.to_numeric, errors="coerce").mean().mean())) if len(remaining) > 0 else baseline
+    st.markdown(f"**Dopo eventuali sostituzioni** → Gain: `{gain_cur:.1f}` · Loss: `{loss_cur:.1f}` · Team: `{len(current_team_ids)}`")
+
+    st.markdown("###  Profilo DPS del Nuovo Reparto")
+    new_profile = team[dps_used].apply(pd.to_numeric, errors="coerce").mean()
+    df_new = pd.DataFrame({"Dimensione": dps_used, "Valore": new_profile.values})
+    chart_new = (
+        alt.Chart(df_new)
+        .mark_bar(**BAR_BORDER)
+        .encode(y=alt.Y("Dimensione:N", sort=dps_used), x=alt.X("Valore:Q", title="Score medio 0–100", scale=alt.Scale(domain=[0, 100])), color=alt.Color("Valore:Q", scale=COLOR_SCALE, legend=None), tooltip=["Dimensione", alt.Tooltip("Valore:Q", format=".1f")])
+        .properties(height=45 * len(dps_used))
+    )
+    st.altair_chart(chart_new, use_container_width=True)
+
+    st.markdown("### Composizione Cluster — Nuovo Reparto")
+    if "Cluster" in team.columns and team["Cluster"].notna().any():
+        pie_data = team["Cluster"].value_counts(normalize=True).mul(100).reset_index()
+        pie_data.columns = ["Cluster", "Perc"]
+        pie_chart = alt.Chart(pie_data).mark_arc(stroke="black").encode(theta="Perc:Q", color="Cluster:N", tooltip=["Cluster", alt.Tooltip("Perc:Q", format=".1f")]).properties(width=260, height=260)
+        st.altair_chart(pie_chart, use_container_width=True)
     else:
-        st.info("Cluster non disponibili.")
+        st.info("Cluster non disponibili in questo dataset.")
 
-    st.markdown("### Infermieri selezionati")
+    st.markdown("### Infermieri selezionati (Nuovo Reparto)")
     team_view = team[["ID", "Nome", "Cognome", "Struttura"] + dps_used].copy()
-    team_view["Media DPS"] = team_view[dps_used].mean(axis=1).round(1)
-    st.dataframe(team_view.sort_values("Media DPS", ascending=False), use_container_width=True, hide_index=True)
+    team_view["Media DPS"] = team_view[dps_used].apply(pd.to_numeric, errors="coerce").mean(axis=1).round(1)
+    st.dataframe(team_view.sort_values("Media DPS", ascending=False), use_container_width=True)
 
-    st.markdown("### Impatto sui Reparti DONOR (Loss DPS %)")
+    st.markdown("###  Impatto sui Reparti DONOR (Loss DPS %)")
     loss_rows = []
     for rep in donor_sel:
         rep_pool = pool[pool["Struttura"] == rep].copy()
-        rep_remaining = rep_pool[~rep_pool["ID"].isin(scen["team_ids"])].copy()
-        base_rep = rep_pool[dps_used].mean()
-        post_rep = rep_remaining[dps_used].mean() if not rep_remaining.empty else pd.Series(index=dps_used, dtype=float)
-        loss_pct = ((base_rep - post_rep) / base_rep.replace(0, np.nan)) * 100.0
+        rep_remaining = rep_pool[~rep_pool["ID"].isin(current_team_ids)].copy()
+        base_rep = rep_pool[dps_used].apply(pd.to_numeric, errors="coerce").mean()
+        post_rep = rep_remaining[dps_used].apply(pd.to_numeric, errors="coerce").mean() if not rep_remaining.empty else pd.Series(index=dps_used, dtype=float)
+        loss_pct = ((base_rep - post_rep) / base_rep.replace(0, np.nan)) * 100
         loss_pct = loss_pct.clip(lower=0)
         row = {"Reparto": rep}
         row.update(loss_pct.to_dict())
+        row["Loss media %"] = float(pd.to_numeric(loss_pct, errors="coerce").mean())
         loss_rows.append(row)
-
-    df_loss = pd.DataFrame(loss_rows).set_index("Reparto")
-    if not df_loss.empty:
-        row_order = df_loss.mean(axis=1, skipna=True).sort_values(ascending=False).index.tolist()
-        df_loss = df_loss.loc[row_order, dps_used]
-        loss_long = df_loss.reset_index().melt(id_vars="Reparto", var_name="Dimensione", value_name="Loss_pct").dropna()
-        heatmap_from_matrix(loss_long, "Reparto", "Dimensione", "Loss_pct", title="Loss percentuale per reparto donor", percent=True)
-        st.caption("Righe ordinate per loss media decrescente: in alto i reparti donor più impattati.")
+    df_loss_pct = pd.DataFrame(loss_rows).sort_values("Loss media %", ascending=False)
+    df_loss_pct = df_loss_pct[["Reparto", "Loss media %"] + dps_used]
+    heat_long = df_loss_pct.melt(id_vars=["Reparto", "Loss media %"], var_name="Dimensione", value_name="LossPct")
+    heat = alt.Chart(heat_long).mark_rect(stroke="white").encode(
+        x=alt.X("Dimensione:N", sort=dps_used, title=None),
+        y=alt.Y("Reparto:N", sort=df_loss_pct["Reparto"].tolist(), title=None),
+        color=alt.Color("LossPct:Q", scale=HEAT_GREEN, legend=alt.Legend(title="Loss %")),
+        tooltip=["Reparto:N", "Dimensione:N", alt.Tooltip("LossPct:Q", format=".1f")],
+    ).properties(height=max(180, 32 * len(df_loss_pct)))
+    text = alt.Chart(heat_long).mark_text(fontSize=11).encode(
+        x=alt.X("Dimensione:N", sort=dps_used), y=alt.Y("Reparto:N", sort=df_loss_pct["Reparto"].tolist()), text=alt.Text("LossPct:Q", format=".0f"), color=alt.value("black")
+    )
+    st.altair_chart(heat + text, use_container_width=True)
+    summary_loss = df_loss_pct[["Reparto", "Loss media %"]].copy()
+    summary_loss["Loss media %"] = summary_loss["Loss media %"].round(1)
+    st.dataframe(summary_loss, use_container_width=True, hide_index=True)
+    st.caption("Verde più intenso = perdita relativa maggiore. Valori espressi in percentuale per renderli più leggibili.")

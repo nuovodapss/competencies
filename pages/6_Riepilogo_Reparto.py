@@ -1,58 +1,121 @@
+# =========================================================
+# Riepilogo reparto
+# =========================================================
 
+import os
 import pandas as pd
 import streamlit as st
-
+import altair as alt
 from utils.style import inject_css
-from utils.data_loader import prepare_app_data
-from utils.page_helpers import load_sources, validation_box, bar_chart, heatmap_from_matrix
 
-st.set_page_config(page_title="Riepilogo Reparto", page_icon="", layout="wide")
+from utils.data_loader import (
+    prepare_dataframe,
+    load_default_mapping,
+    compute_specific_dimensions,
+    get_transversal_dimensions,
+    get_active_specific_dimensions_for_structure,
+)
+
+st.set_page_config(page_title="Riepilogo Stampabile", page_icon="", layout="wide")
 inject_css()
-st.title("Riepilogo Reparto")
+st.title("Riepilogo Stampabile — Report di Reparto")
 
-raw_df, guide_df, mapping_df = load_sources("riepilogo", need_mapping=True)
-app_data = prepare_app_data(raw_df, guide_df, mapping_df)
-validation_box(app_data["validation"])
+COLOR_SCALE = alt.Scale(domain=[0, 100], range=["#d7191c", "#1a9641"])
+GREEN_SCALE = alt.Scale(domain=[0, 100], range=["#edf8ee", "#1b7f5a"])
+BAR_BORDER = {"stroke": "black", "strokeWidth": 1}
 
-df_trans = app_data["df_trans_dims"].copy()
-df_spec = app_data["df_spec_dims"].copy()
-trans_dims = app_data["transversal_dimensions"]
-spec_dims = app_data["specific_dimensions"]
+excel_env = os.getenv("EXCEL_PATH", "").strip()
+with st.expander("Sorgente dati"):
+    st.write(
+        "- **Dataset Definitivo**: imposta `EXCEL_PATH` oppure carica qui sotto.\n"
+        "- **Guida competenze** e **mappatura reparto-area**: integrate nell'applicativo."
+    )
+    uploaded_def = st.file_uploader("Carica Dataset Definitivo (.xlsx)", type=["xlsx"], key="def_riepilogo")
+
+raw_df = None
+if excel_env:
+    try:
+        raw_df = pd.read_excel(excel_env)
+    except Exception as e:
+        st.error(f"Errore lettura EXCEL_PATH: {e}")
+elif uploaded_def is not None:
+    try:
+        raw_df = pd.read_excel(uploaded_def)
+    except Exception as e:
+        st.error(f"Errore lettura Dataset Definitivo: {e}")
+
+if raw_df is None:
+    st.info("Carica **Dataset Definitivo** (o imposta EXCEL_PATH) per continuare.")
+    st.stop()
+
+df_rec, df_std, df_dims, catalog = prepare_dataframe(raw_df.copy(), None)
+structure_map = load_default_mapping()
+df_spec_dims = compute_specific_dimensions(df_rec, catalog, structure_map)
+DIMENSIONS_ORDER = get_transversal_dimensions(catalog)
 
 with st.sidebar:
-    strutture = sorted(df_trans["Struttura"].dropna().astype(str).unique().tolist())
-    struttura_sel = st.selectbox("Struttura", strutture)
+    strutture = sorted(df_dims["Struttura"].dropna().astype(str).unique().tolist())
+    struttura_sel = st.selectbox("Seleziona Struttura", strutture)
 
-view_t = df_trans[df_trans["Struttura"].astype(str) == str(struttura_sel)].copy()
-view_s = df_spec[df_spec["Struttura"].astype(str) == str(struttura_sel)].copy()
+if not struttura_sel:
+    st.warning(" Seleziona una struttura per generare il riepilogo.")
+    st.stop()
 
-if view_t.empty:
+df_view = df_dims[df_dims["Struttura"].astype(str) == struttura_sel].copy()
+df_view_spec = df_spec_dims[df_spec_dims["Struttura"].astype(str) == struttura_sel].copy()
+if df_view.empty:
     st.error("Nessun dato disponibile per la struttura selezionata.")
     st.stop()
 
-st.markdown(f"## Struttura: {struttura_sel}")
+st.markdown(f"###  Struttura: **{struttura_sel}**")
 
-trans_mean = view_t[trans_dims].apply(pd.to_numeric, errors="coerce").mean().dropna().reset_index()
-trans_mean.columns = ["Dimensione", "Score"]
-bar_chart(trans_mean, "Dimensione", "Score", title="Media Trasversali")
+st.markdown("#### Media reparto per ciascuna dimensione (0–100)")
+dims_mean = df_view[DIMENSIONS_ORDER].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
+dims_mean["Media"] = dims_mean["Media"].round(1)
+chart_mean = (
+    alt.Chart(dims_mean)
+    .mark_bar(**BAR_BORDER)
+    .encode(x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])), y=alt.Y("Dimensione:N", sort=DIMENSIONS_ORDER, title=None), color=alt.Color("Media:Q", scale=COLOR_SCALE, legend=None), tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")])
+    .properties(height=max(280, 30 * len(DIMENSIONS_ORDER)))
+)
+st.altair_chart(chart_mean, use_container_width=True)
 
-spec_mean = view_s[spec_dims].apply(pd.to_numeric, errors="coerce").mean().dropna().reset_index()
-spec_mean.columns = ["Dimensione", "Score"]
-if not spec_mean.empty:
-    bar_chart(spec_mean, "Dimensione", "Score", title="Media Specifiche")
+st.markdown("#### Matrice infermieri × dimensioni")
+mat = df_view[["Cognome", "Nome"] + DIMENSIONS_ORDER].copy()
+mat["Infermiere"] = mat["Cognome"].astype(str) + " " + mat["Nome"].astype(str)
+heat_df = mat[["Infermiere"] + DIMENSIONS_ORDER].melt(id_vars="Infermiere", var_name="Dimensione", value_name="Score")
+heat = (
+    alt.Chart(heat_df)
+    .mark_rect(stroke="white")
+    .encode(x=alt.X("Dimensione:N", sort=DIMENSIONS_ORDER, title=None), y=alt.Y("Infermiere:N", sort=alt.SortField(field="Infermiere"), title=None), color=alt.Color("Score:Q", scale=COLOR_SCALE, legend=None), tooltip=["Infermiere:N", "Dimensione:N", alt.Tooltip("Score:Q", format=".1f")])
+    .properties(height=max(240, 24 * mat.shape[0]))
+)
+st.altair_chart(heat, use_container_width=True)
+
+st.markdown("#### Specifiche attive della struttura")
+active_spec_dims = [d for d in get_active_specific_dimensions_for_structure(struttura_sel, structure_map) if d in df_view_spec.columns]
+if active_spec_dims:
+    spec_mean = df_view_spec[active_spec_dims].apply(pd.to_numeric, errors="coerce").mean().reset_index().rename(columns={"index": "Dimensione", 0: "Media"})
+    spec_mean["Media"] = spec_mean["Media"].round(1)
+    spec_chart = (
+        alt.Chart(spec_mean)
+        .mark_bar(**BAR_BORDER)
+        .encode(x=alt.X("Media:Q", title="Media (0–100)", scale=alt.Scale(domain=[0, 100])), y=alt.Y("Dimensione:N", sort=active_spec_dims, title=None), color=alt.Color("Media:Q", scale=GREEN_SCALE, legend=None), tooltip=[alt.Tooltip("Dimensione:N"), alt.Tooltip("Media:Q", format=".1f")])
+        .properties(height=max(220, 28 * len(active_spec_dims)))
+    )
+    st.altair_chart(spec_chart, use_container_width=True)
+    st.dataframe(spec_mean, hide_index=True, use_container_width=True)
 else:
-    st.info("Nessuna dimensione specifica attiva per la struttura selezionata.")
+    st.info("Nessuna dimensione specifica attiva per questa struttura.")
 
-st.markdown("### Heatmap infermieri × Trasversali")
-heat_t = view_t[["Cognome", "Nome"] + trans_dims].copy().sort_values(["Cognome", "Nome"])
-heat_t["Infermiere"] = heat_t["Cognome"].astype(str) + " " + heat_t["Nome"].astype(str)
-heat_long = heat_t.drop(columns=["Cognome", "Nome"]).melt(id_vars="Infermiere", var_name="Dimensione", value_name="Valore")
-heatmap_from_matrix(heat_long, "Infermiere", "Dimensione", "Valore", title="Trasversali", domain=[0, 100])
-
-if not spec_mean.empty:
-    st.markdown("### Heatmap infermieri × Specifiche")
-    active_spec = spec_mean["Dimensione"].tolist()
-    heat_s = view_s[["Cognome", "Nome"] + active_spec].copy().sort_values(["Cognome", "Nome"])
-    heat_s["Infermiere"] = heat_s["Cognome"].astype(str) + " " + heat_s["Nome"].astype(str)
-    heat_long_s = heat_s.drop(columns=["Cognome", "Nome"]).melt(id_vars="Infermiere", var_name="Dimensione", value_name="Valore")
-    heatmap_from_matrix(heat_long_s, "Infermiere", "Dimensione", "Valore", title="Specifiche", domain=[0, 100])
+st.markdown("#### KPI rapidi")
+col1, col2, col3 = st.columns(3)
+with col1:
+    st.metric("N infermieri", int(df_view.shape[0]))
+with col2:
+    st.metric("Media trasversali", f"{df_view[DIMENSIONS_ORDER].apply(pd.to_numeric, errors='coerce').mean().mean():.1f}")
+with col3:
+    if active_spec_dims:
+        st.metric("Media specifiche", f"{df_view_spec[active_spec_dims].apply(pd.to_numeric, errors='coerce').mean().mean():.1f}")
+    else:
+        st.metric("Media specifiche", "n.d.")
