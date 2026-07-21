@@ -1,15 +1,21 @@
-APPLICATIVO COMPETENZE DAPSS - TEST VERSIONE 1.1.0
+APPLICATIVO COMPETENZE DAPSS - TEST VERSIONE 1.2.0
 Data test: 21/07/2026
 
 SNAPSHOT
-- ID: DAPSS-INF-2026-07-01
+- ID: DAPSS-INF-2026-07-01-R2
 - Stato: VALIDATED
 - Professioni: INF
 - Professionisti: 980
 - Strutture operative nello snapshot: 98 denominazioni
 - Competenze: 185
-- Similarità: 6.540 righe
+- Affinità: 6.540 righe
 - Cluster: 7
+
+CORREZIONE RENDERING HTML
+- Componenti custom migrati a st.html: OK
+- Markup compattato prima del rendering: OK
+- Frammenti HTML visualizzati come Markdown/codice nei test: 0
+- Panoramica, Rosa reparto e Professionista: nessuna eccezione runtime
 
 STREAMLIT APPTEST - STREAMLIT 1.59.2
 - Panoramica: OK
@@ -20,16 +26,25 @@ STREAMLIT APPTEST - STREAMLIT 1.59.2
 - Cluster: OK
 - Eccezioni runtime: 0
 
+AFFINITÀ V2
+- Versione: SIM_SHARED_DIMENSION_RBF_V2
+- Metodo: kernel gaussiano su distanza quadratica media standardizzata
+- Gamma: 2.0
+- Scala minima per dimensione: 12,5 punti
+- Mediana delle shortlist: 75,2/100
+- 90° percentile delle shortlist: 92,0/100
+- Mediana del primo profilo simile: 90,2/100
+- Metodo precedente: mediana 99,8/100 nelle shortlist
+
 PDF NATIVI
-- Panoramica: generazione OK, 6 pagine
-- Rosa reparto: generazione OK, 2 pagine
-- Professionista: generazione OK, 4 pagine
-- Similarità: generazione OK, 1 pagina
-- Cluster: generazione OK
-- Rendering PDF verificato con pdfium
-- Testi tagliati, sovrapposizioni e glifi rotti: non rilevati nei campioni verificati
+- Panoramica: generazione e rendering PDFium OK
+- Rosa reparto: generazione e rendering PDFium OK
+- Professionista: generazione e rendering PDFium OK
+- Affinità: generazione e rendering PDFium OK
+- Cluster: generazione e rendering PDFium OK
+- Titoli e colonne aggiornati da Similarità % ad Affinità /100
 
 VALIDAZIONI STATICHE
-- Compilazione Python di app.py e moduli: OK
-- Snapshot loader: OK
-- Assenza di punteggio generale nelle viste Panoramica, Rosa e Professionista: verificata
+- Compilazione Python di app.py, utils e tools: OK
+- Snapshot validator: OK
+- Checksums snapshot: OK

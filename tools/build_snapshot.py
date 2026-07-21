@@ -354,15 +354,19 @@ def compute_profession_tables(
     )
 
     # La similarità è precomputata sui profili dimensionali condivisi.
-    # Questo rende il confronto riproducibile e indipendente dal numero di
-    # competenze specifiche applicabili nei diversi setting.
+    # V2 usa una distanza standardizzata con kernel gaussiano (RBF): il coseno
+    # su vettori tutti positivi produceva valori quasi sempre prossimi a 100.
+    # La scala di ogni dimensione è stimata entro la professione e non può
+    # scendere sotto 12,5 punti (mezzo livello Benner), così le dimensioni a
+    # bassa varianza non dominano artificialmente il confronto.
     similarity_values = dimension_scores[dimensions_order].to_numpy(dtype=float)
-    similarity_values = 1.0 + (similarity_values / 25.0)  # scala equivalente 1-5
     similarity = compute_similarity(
         person_keys=professionals["person_key"].tolist(),
         values=similarity_values,
         min_shared=min(4, max(1, len(transversal_dimensions))),
         top_n=12,
+        gamma=2.0,
+        scale_floor=12.5,
     )
 
     cluster_assignments, cluster_profiles, cluster_meta = compute_clusters(
@@ -412,8 +416,14 @@ def compute_profession_tables(
             "total_score_version": f"{code}_TOTAL_V1",
             "total_score_definition": "Media non pesata delle dimensioni trasversali disponibili, scala 0-100.",
             "percentile_version": "PCTL_WITHIN_PROFESSION_V1",
-            "similarity_version": "SIM_SHARED_DIMENSION_COSINE_V1",
+            "similarity_version": "SIM_SHARED_DIMENSION_RBF_V2",
+            "similarity_definition": (
+                "Kernel gaussiano su distanza quadratica media standardizzata delle dimensioni "
+                "validamente condivise; gamma=2.0, scala minima=12.5 punti."
+            ),
             "similarity_min_shared_dimensions": min(4, max(1, len(transversal_dimensions))),
+            "similarity_gamma": 2.0,
+            "similarity_scale_floor": 12.5,
         },
     }
 
@@ -423,21 +433,42 @@ def compute_similarity(
     values: np.ndarray,
     min_shared: int,
     top_n: int,
+    gamma: float = 2.0,
+    scale_floor: float = 12.5,
 ) -> pd.DataFrame:
+    """Calcola un indice di affinità 0–100 con distanza RBF pairwise.
+
+    Le sole dimensioni finite per entrambi i profili contribuiscono al
+    confronto. Una differenza media pari a circa una deviazione standard
+    produce un indice molto inferiore a 100, evitando la saturazione tipica
+    della similarità coseno sui punteggi tutti positivi.
+    """
     valid = np.isfinite(values)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        scales = np.nanstd(values, axis=0, ddof=1)
+    scales = np.where(np.isfinite(scales), np.maximum(scales, scale_floor), scale_floor)
+
     rows: list[dict] = []
     for index, key in enumerate(person_keys):
         target = values[index]
         shared_mask = valid & valid[index]
         shared_count = shared_mask.sum(axis=1)
         target_matrix = np.broadcast_to(target, values.shape)
-        dots = np.where(shared_mask, values * target_matrix, 0.0).sum(axis=1)
-        target_norm = np.sqrt(np.where(shared_mask, target_matrix ** 2, 0.0).sum(axis=1))
-        candidate_norm = np.sqrt(np.where(shared_mask, values ** 2, 0.0).sum(axis=1))
-        denom = target_norm * candidate_norm
-        similarity = np.divide(dots, denom, out=np.full(len(values), np.nan), where=denom > 0)
+        standardized_delta = np.where(
+            shared_mask,
+            (values - target_matrix) / scales,
+            0.0,
+        )
+        mean_squared_distance = np.divide(
+            np.square(standardized_delta).sum(axis=1),
+            shared_count,
+            out=np.full(len(values), np.nan),
+            where=shared_count > 0,
+        )
+        similarity = 100.0 * np.exp(-gamma * mean_squared_distance)
         similarity[index] = np.nan
         similarity[shared_count < min_shared] = np.nan
+
         candidate_indices = np.where(np.isfinite(similarity))[0]
         if not len(candidate_indices):
             continue
@@ -447,7 +478,7 @@ def compute_similarity(
                 "person_key": key,
                 "neighbor_key": person_keys[candidate_index],
                 "rank": rank,
-                "similarity": float(similarity[candidate_index] * 100.0),
+                "similarity": float(similarity[candidate_index]),
                 "shared_dimensions": int(shared_count[candidate_index]),
             })
     return pd.DataFrame(rows)

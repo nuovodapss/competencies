@@ -243,3 +243,4 @@ div[data-testid="stSelectbox"] label, div[data-testid="stMultiSelect"] label { c
 @media (max-width: 600px) {
   .dapss-dimension-overview-grid { grid-template-columns: 1fr; }
 }
+.dapss-card-value small { font-size: .62rem; color: var(--dapss-muted); margin-left: 3px; font-family: "IBM Plex Mono", monospace; }

@@ -408,14 +408,14 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
             on="neighbor_key",
             how="left",
         )
-        sim_data = [["Matricola", "Profilo", "Struttura", "Cluster", "Similarità", "Dimensioni"]]
+        sim_data = [["Matricola", "Profilo", "Struttura", "Cluster", "Affinità /100", "Dimensioni"]]
         for _, row in ranking.iterrows():
             sim_data.append([
                 str(row.get("person_id") or "—"),
                 Paragraph(str(row["full_name"]), styles["small"]),
                 Paragraph(str(row["structure"]), styles["small"]),
                 str(row.get("cluster_id") or "—"),
-                _fmt(row["similarity"], 1, "%"),
+                _fmt(row["similarity"], 1),
                 _fmt(row.get("shared_dimensions"), 0),
             ])
         story.append(_table(sim_data, [22 * mm, 46 * mm, 46 * mm, 18 * mm, 25 * mm, 25 * mm]))
@@ -587,15 +587,15 @@ def similarity_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
     buffer = io.BytesIO()
     doc = _doc(buffer, A4)
     story = _header(
-        "Similarità professionale",
+        "Affinità professionale",
         f"Target: {target['full_name']} · {target['structure']}",
         styles,
     )
     story.append(Paragraph(
-        "Il confronto è effettuato entro la stessa professione sui profili dimensionali condivisi.",
+        "L’indice /100 usa una distanza standardizzata sulle dimensioni validamente condivise entro la stessa professione.",
         styles["subtitle"],
     ))
-    data = [["Rank", "Matricola", "Profilo", "Struttura", "Cluster", "Similarità", "Dimensioni", "Completezza"]]
+    data = [["Rank", "Matricola", "Profilo", "Struttura", "Cluster", "Affinità /100", "Dimensioni", "Completezza"]]
     for _, row in ranking.head(12).iterrows():
         data.append([
             _fmt(row["rank"]),
@@ -603,7 +603,7 @@ def similarity_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
             Paragraph(str(row["full_name"]), styles["small"]),
             Paragraph(str(row["structure"]), styles["small"]),
             str(row.get("cluster_id") or "—"),
-            _fmt(row["similarity"], 1, "%"),
+            _fmt(row["similarity"], 1),
             _fmt(row.get("shared_dimensions")),
             _fmt(row.get("completeness"), 0, "%"),
         ])

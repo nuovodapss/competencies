@@ -581,7 +581,11 @@ def render_similarity(snapshot: SnapshotData, profession_code: str, person_key: 
     with title_col:
         st.markdown("## Similarità")
         st.caption(f"Profilo di riferimento: {target['full_name']} · {target['structure']}")
-        insight("Il ranking considera soltanto professionisti della stessa professione e dimensioni validamente condivise.")
+        insight(
+            "L’indice di affinità /100 usa una distanza standardizzata sulle dimensioni "
+            "validamente condivise entro la stessa professione. Valori elevati richiedono "
+            "profili realmente vicini, non soltanto orientati nella stessa direzione."
+        )
     with export_col:
         st.download_button(
             "Esporta PDF",
@@ -607,14 +611,14 @@ def render_similarity(snapshot: SnapshotData, profession_code: str, person_key: 
         "cluster_id", "completeness", "neighbor_key",
     ]].copy()
     table.columns = [
-        "Matricola", "Professionista", "Struttura", "Similarità",
+        "Matricola", "Professionista", "Struttura", "Affinità /100",
         "Dimensioni condivise", "Cluster", "Completezza", "neighbor_key",
     ]
     st.dataframe(
         table.drop(columns="neighbor_key"),
         hide_index=True,
         column_config={
-            "Similarità": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+            "Affinità /100": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f"),
             "Completezza": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%"),
         },
     )

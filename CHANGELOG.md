@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 - 21 luglio 2026
+
+- Corretto il rendering delle card HTML in Panoramica, Rosa reparto e Professionista.
+- I componenti HTML vengono ora renderizzati con `st.html` e markup compatto, evitando la visualizzazione del codice sorgente nella pagina.
+- Nuovo indice di affinità `SIM_SHARED_DIMENSION_RBF_V2`.
+- Sostituita la similarità coseno, che saturava vicino al 100%, con una distanza standardizzata e kernel gaussiano.
+- L'indice è mostrato in scala `/100` e non come probabilità.
+- Rigenerato lo snapshot ufficiale come `DAPSS-INF-2026-07-01-R2`.
+- Aggiornati report PDF, testi metodologici e test automatici.
+
 ## 1.1.0 - 21 luglio 2026
 
 - Eliminato il punteggio generale unico dalle viste dell'app.

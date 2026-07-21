@@ -1,2 +1,2 @@
-Questa edizione contiene solo il codice sorgente e non include dati personali.
-Generare o copiare qui uno snapshot ufficiale prima dell'avvio, oppure impostare SNAPSHOT_PATH.
+Inserire qui lo snapshot ufficiale generato dal merge della Direzione.
+In alternativa impostare la variabile d'ambiente SNAPSHOT_PATH.

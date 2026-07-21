@@ -7,7 +7,7 @@ Applicazione Streamlit a schermata unica per la consultazione direzionale delle 
 - **Panoramica**: completezza, strutture, dimensioni attive, mediana `/100` di ogni famiglia di competenze e composizione dei cluster.
 - **Rosa reparto**: card professionali tipo player card e matrice delle otto dimensioni trasversali.
 - **Professionista**: profilo Football Manager con matricola, cluster con stelle di aderenza, spazio badge e tutte le competenze con mini-badge Benner.
-- **Similarità**: shortlist e confronto dimensionale entro la stessa professione.
+- **Similarità**: shortlist e confronto dimensionale entro la stessa professione con indice di affinità `/100` non saturo.
 - **Cluster**: mappa, profili medi e rosa del cluster.
 
 Il punteggio generale unico e il relativo percentile non sono utilizzati nell'interfaccia. I valori sintetici mostrati sono sempre riferiti alle singole **dimensioni/famiglie di competenza**, in scala 0-100.
@@ -78,7 +78,9 @@ python tools/build_snapshot.py \
 
 Lo snapshot V1 conserva alcuni campi tecnici preesistenti, come `total_score` e `profession_percentile`, per compatibilità e audit. Le nuove viste direzionali non li utilizzano come indicatori visuali.
 
-Il clustering e la similarità sono precalcolati nello snapshot e operano sui profili dimensionali entro la professione.
+Il clustering e l’affinità sono precalcolati nello snapshot e operano sui profili dimensionali entro la professione.
+
+L’indice `SIM_SHARED_DIMENSION_RBF_V2` usa una distanza quadratica media standardizzata sulle sole dimensioni validamente condivise e un kernel gaussiano. Ha sostituito il coseno V1, che sui vettori positivi produceva valori quasi sempre superiori al 95%. Il valore è un indice descrittivo `/100`, non una probabilità.
 
 ## Avvio
 

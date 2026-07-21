@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import html
 import math
+import re
+import textwrap
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
@@ -31,9 +33,16 @@ SHORT_DIMENSION_LABELS = {
 }
 
 
+
+def _render_html(fragment: str) -> None:
+    """Renderizza HTML compatto evitando che Markdown interpreti righe indentate come codice."""
+    compact = textwrap.dedent(str(fragment)).strip()
+    compact = re.sub(r">\s+<", "><", compact)
+    st.html(compact)
+
 def inject_css(app_root: Path) -> None:
     css = (app_root / "assets" / "style.css").read_text(encoding="utf-8")
-    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    st.html(f"<style>{css}</style>")
 
 
 def fmt_score(value: object, digits: int = 0, missing: str = "—") -> str:
@@ -102,7 +111,7 @@ def extract_badges(person: Mapping | pd.Series) -> list[str]:
 
 def topbar(snapshot_id: str, status: str, profession_label: str, count: int, created_at: str) -> None:
     created = created_at[:10] if created_at else "n.d."
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-topbar">
           <div>
@@ -115,27 +124,25 @@ def topbar(snapshot_id: str, status: str, profession_label: str, count: int, cre
             <span class="dapss-subtitle">{html.escape(status)} · pubblicato {html.escape(created)}</span>
           </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def kpi_card(label: str, value: str, note: str = "") -> None:
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-kpi">
           <div class="dapss-kpi-label">{html.escape(label)}</div>
           <div class="dapss-kpi-value">{html.escape(value)}</div>
           <div class="dapss-kpi-note">{html.escape(note)}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def score_card(score: object, percentile: object, cohort_label: str, cohort_size: object) -> None:
     """Compatibilità con vecchie viste: non usata nelle nuove pagine principali."""
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-score-card">
           <div class="dapss-score-number">{fmt_score(score, 0)}</div>
@@ -143,17 +150,16 @@ def score_card(score: object, percentile: object, cohort_label: str, cohort_size
           <div class="dapss-percentile">P{fmt_score(percentile, 0)} · {html.escape(cohort_label)}</div>
           <div class="dapss-card-subtitle">coorte valida: {fmt_score(cohort_size, 0)}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def insight(text: str) -> None:
-    st.markdown(f'<div class="dapss-insight">{html.escape(text)}</div>', unsafe_allow_html=True)
+    _render_html(f'<div class="dapss-insight">{html.escape(text)}</div>')
 
 
 def profile_identity_card(person: pd.Series) -> None:
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-profile-identity">
           <div class="dapss-profile-kicker">PROFILO PROFESSIONALE</div>
@@ -163,8 +169,7 @@ def profile_identity_card(person: pd.Series) -> None:
           <div class="dapss-profile-meta">{html.escape(str(person.get('structure', '')))}</div>
           <div class="dapss-profile-meta">{html.escape(str(person.get('area_label', '')))}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -172,7 +177,7 @@ def cluster_role_card(cluster_id: object, probability: object) -> None:
     cluster = str(cluster_id or "—")
     stars, filled = cluster_stars(probability)
     probability_text = fmt_percent(probability, 0)
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-role-card">
           <div class="dapss-kpi-label">CLUSTER DI APPARTENENZA</div>
@@ -181,8 +186,7 @@ def cluster_role_card(cluster_id: object, probability: object) -> None:
           <div class="dapss-role-note">Aderenza al cluster {html.escape(probability_text)}</div>
           <div class="dapss-role-disclaimer">Le stelle indicano coerenza con il profilo del cluster.</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -199,15 +203,14 @@ def badge_shelf(badges: Sequence[str] | None = None, compact: bool = False) -> N
         content = '<span class="dapss-badge-empty">Nessun badge attivo</span>'
         note = "Spazio predisposto per badge e credential"
     css_class = " dapss-badge-shelf-compact" if compact else ""
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-badge-shelf{css_class}">
           <div class="dapss-kpi-label">BADGE</div>
           <div class="dapss-badge-list">{content}</div>
           <div class="dapss-kpi-note">{html.escape(note)}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -236,11 +239,10 @@ def dimension_score_grid(summary: pd.DataFrame, columns: int = 4) -> None:
             </div>
             """
         )
-    st.markdown(
+    _render_html(
         f'<div class="dapss-dimension-overview-grid" style="--dapss-grid-cols:{int(columns)}">'
         + "".join(items)
-        + "</div>",
-        unsafe_allow_html=True,
+        + "</div>"
     )
 
 
@@ -270,7 +272,7 @@ def professional_card(
             """
         )
 
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-roster-card">
           <div class="dapss-roster-top">
@@ -288,8 +290,7 @@ def professional_card(
             <strong>{fmt_percent(person.get('completeness'), 0)} completo</strong>
           </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -300,7 +301,7 @@ def department_card(row: pd.Series, active_dimension_count: int | None = None) -
         if active_dimension_count is not None
         else f"{fmt_score(row.get('n_valid'), 0)} profili validi"
     )
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-card">
           <div class="dapss-card-title">{html.escape(str(row.get('structure', '')))}</div>
@@ -311,17 +312,16 @@ def department_card(row: pd.Series, active_dimension_count: int | None = None) -
           <div class="dapss-card-row"><span>Cluster prevalente</span><span>{html.escape(cluster)}</span></div>
           <div class="dapss-card-row"><span>Perimetro</span><span>{html.escape(dimension_note)}</span></div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def similarity_card(person: pd.Series, similarity: object, shared: object) -> None:
-    st.markdown(
+    _render_html(
         f"""
         <div class="dapss-card">
           <div class="dapss-card-title">{html.escape(str(person.get('full_name', '')))}</div>
-          <div class="dapss-card-value">{fmt_percent(similarity, 1)}</div>
+          <div class="dapss-card-value">{fmt_score(similarity, 1)}<small>/100</small></div>
           <div class="dapss-card-subtitle">{html.escape(str(person.get('structure', '')))}</div>
           <div style="height:10px"></div>
           <div class="dapss-card-row"><span>Matricola</span><span>{html.escape(str(person.get('person_id', '—')))}</span></div>
@@ -329,8 +329,7 @@ def similarity_card(person: pd.Series, similarity: object, shared: object) -> No
           <div class="dapss-card-row"><span>Dimensioni condivise</span><span>{fmt_score(shared, 0)}</span></div>
           <div class="dapss-card-row"><span>Completezza</span><span>{fmt_percent(person.get('completeness'), 0)}</span></div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -395,11 +394,11 @@ def fm_attribute_profile(
         )
         if panel:
             panels.append(panel)
-    st.markdown(f'<div class="dapss-fm-section-title">{html.escape(title)}</div>', unsafe_allow_html=True)
+    _render_html(f'<div class="dapss-fm-section-title">{html.escape(title)}</div>')
     if not panels:
-        st.markdown(f'<div class="dapss-fm-empty">{html.escape(empty_message)}</div>', unsafe_allow_html=True)
+        _render_html(f'<div class="dapss-fm-empty">{html.escape(empty_message)}</div>')
         return
-    st.markdown('<div class="dapss-fm-grid">' + "".join(panels) + "</div>", unsafe_allow_html=True)
+    _render_html('<div class="dapss-fm-grid">' + "".join(panels) + "</div>")
 
 
 def attribute_grid(
@@ -422,4 +421,4 @@ def attribute_grid(
 
 def dimension_pills(dimensions: Iterable[str]) -> None:
     pills = "".join(f'<span class="dapss-pill">{html.escape(str(d))}</span>' for d in dimensions)
-    st.markdown(pills, unsafe_allow_html=True)
+    _render_html(pills)
