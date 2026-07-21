@@ -34,6 +34,22 @@ PALE = colors.HexColor("#F7FAF8")
 WARNING = colors.HexColor("#D9A441")
 
 
+SHORT_DIMENSION_LABELS = {
+    "Collaborazione e comunicazione": "Collaborazione",
+    "Evidence based practice": "EBP",
+    "Educazione terapeutica": "Educazione",
+    "Etica e responsabilità professionale": "Etica",
+    "Leadership e sviluppo dell’équipe": "Leadership",
+    "Pianificazione e presa in carico": "Pianificazione",
+    "Sicurezza e gestione del rischio": "Sicurezza",
+    "Sviluppo professionale e benessere": "Sviluppo",
+}
+
+
+def _short_dimension(dimension: str) -> str:
+    return SHORT_DIMENSION_LABELS.get(str(dimension), str(dimension))
+
+
 def _styles():
     base = getSampleStyleSheet()
     return {
@@ -218,6 +234,96 @@ def _applicability_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
     return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
 
 
+def _active_dimensions(snapshot: SnapshotData, profession_code: str, structure: str) -> list[str]:
+    mapping = snapshot.structure_mapping[
+        snapshot.structure_mapping["profession_code"].eq(profession_code)
+        & snapshot.structure_mapping["structure"].eq(structure)
+    ]
+    if mapping.empty:
+        return []
+    raw = str(mapping.iloc[0].get("active_dimensions", "") or "")
+    requested = [item.strip() for item in raw.split(";") if item.strip()]
+    catalog = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession_code)
+    ].sort_values("catalog_order")
+    order = catalog["dimension"].drop_duplicates().tolist()
+    return [dimension for dimension in order if dimension in requested]
+
+
+def _dimension_summary(
+    snapshot: SnapshotData,
+    profession_code: str,
+    professionals: pd.DataFrame,
+) -> pd.DataFrame:
+    catalog = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession_code)
+    ].sort_values("catalog_order")
+    types = catalog.drop_duplicates("dimension").set_index("dimension")["type"].to_dict()
+    scores = snapshot.dimension_scores[
+        snapshot.dimension_scores["person_key"].isin(professionals["person_key"])
+    ]
+    rows = []
+    for order, dimension in enumerate(catalog["dimension"].drop_duplicates().tolist()):
+        if dimension not in scores.columns:
+            continue
+        values = pd.to_numeric(scores[dimension], errors="coerce").dropna()
+        if values.empty:
+            continue
+        rows.append({
+            "dimension": dimension,
+            "score": float(values.median()),
+            "valid": int(values.size),
+            "type": types.get(dimension, "Specifica"),
+            "order": order,
+        })
+    return pd.DataFrame(rows, columns=["dimension", "score", "valid", "type", "order"])
+
+
+def _cluster_stars(probability: object) -> str:
+    try:
+        value = float(probability)
+    except (TypeError, ValueError):
+        return "-----"
+    if not np.isfinite(value):
+        return "-----"
+    filled = int(np.clip(np.floor((value + 10.0) / 20.0), 0, 5))
+    return "*" * filled + "-" * (5 - filled)
+
+
+def _badge_count(person: pd.Series) -> int:
+    for key in ("badge_labels", "badges", "badge"):
+        raw = person.get(key)
+        if raw is None:
+            continue
+        text = str(raw).strip()
+        if text and text.casefold() not in {"nan", "none", "0"}:
+            separator = ";" if ";" in text else ","
+            return len([item for item in text.split(separator) if item.strip()])
+    return 0
+
+
+def _dimension_competency_table(
+    catalog: pd.DataFrame,
+    dimension: str,
+    levels: pd.Series,
+    applicability: pd.Series,
+    styles: dict,
+) -> Table | None:
+    subset = catalog[catalog["dimension"].eq(dimension)].sort_values("catalog_order")
+    active = subset[subset["code"].map(lambda code: bool(applicability.get(code, False)))]
+    if active.empty:
+        return None
+    data = [["Codice", "Competenza", "Livello"]]
+    for _, row in active.iterrows():
+        level = str(levels.get(row["code"], "") or "—")
+        data.append([
+            Paragraph(str(row["code"]), styles["mono"]),
+            Paragraph(str(row["competency"]), styles["small"]),
+            Paragraph(level, styles["center"]),
+        ])
+    return _table(data, [22 * mm, 135 * mm, 20 * mm], font_size=6.5)
+
+
 def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
     styles = _styles()
     person = _person_row(snapshot, person_key)
@@ -225,77 +331,94 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
     levels = _level_row(snapshot, person_key)
     applicability = _applicability_row(snapshot, person_key)
     profession = str(person["profession_code"])
-    catalog = snapshot.catalog[snapshot.catalog["profession_code"].eq(profession)].sort_values("catalog_order")
-    dimension_order = catalog["dimension"].drop_duplicates().tolist()
-    active_dimensions = [
-        dimension for dimension in dimension_order
-        if any(bool(applicability.get(code, False)) for code in catalog.loc[catalog["dimension"].eq(dimension), "code"])
-    ]
-    cohort_size = snapshot.professionals[
-        snapshot.professionals["profession_code"].eq(profession) & snapshot.professionals["total_score"].notna()
-    ].shape[0]
+    catalog = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession)
+    ].sort_values("catalog_order")
+    active_dimensions = _active_dimensions(snapshot, profession, str(person["structure"]))
+    transversal_dimensions = catalog.loc[
+        catalog["type"].eq("Trasversale"), "dimension"
+    ].drop_duplicates().tolist()
+    trans_dims = [dimension for dimension in transversal_dimensions if dimension in active_dimensions]
+    specific_dims = [dimension for dimension in active_dimensions if dimension not in trans_dims]
 
     buffer = io.BytesIO()
     doc = _doc(buffer, A4)
     story = _header(
         str(person["full_name"]),
-        f"{person['profession_label']} · {person['structure']} · {person['area_label']}",
+        (
+            f"Matricola {person.get('person_id', '—')} · {person['profession_label']} · "
+            f"{person['structure']} · {person['area_label']}"
+        ),
         styles,
     )
     story.append(_kpi_table([
-        ("Totale", f"{_fmt(person['total_score'])}/100", "metrica professionale"),
-        ("Percentile", f"P{_fmt(person['profession_percentile'])}", f"su {cohort_size} profili validi"),
-        ("Completezza", _fmt(person["completeness"], 0, "%"), f"{_fmt(person['valid_applicable'])}/{_fmt(person['applicable_count'])}"),
-        ("Cluster", str(person.get("cluster_id") or "—"), _fmt(person.get("cluster_probability"), 0, "%")),
+        (
+            "Completezza",
+            _fmt(person["completeness"], 0, "%"),
+            f"{_fmt(person['valid_applicable'])}/{_fmt(person['applicable_count'])} competenze",
+        ),
+        ("Cluster", str(person.get("cluster_id") or "—"), "profilo di appartenenza"),
+        (
+            "Aderenza cluster",
+            _cluster_stars(person.get("cluster_probability")),
+            _fmt(person.get("cluster_probability"), 0, "%"),
+        ),
+        ("Badge", _fmt(_badge_count(person)), "credential attive"),
     ], styles, 182 * mm))
-    story += [Spacer(1, 5 * mm), Paragraph("Profilo dimensionale", styles["h1"])]
-    dim_values = [float(dims.get(d, np.nan)) for d in active_dimensions]
-    story.append(_bar_chart(active_dimensions, dim_values, width=178 * mm))
-
-    similarity = snapshot.similarity[snapshot.similarity["person_key"].eq(person_key)].sort_values("rank").head(3)
-    if not similarity.empty:
-        story.append(Paragraph("Professionisti più simili", styles["h1"]))
-        ranking = similarity.merge(
-            snapshot.professionals[["person_key", "full_name", "structure", "total_score"]].rename(columns={"person_key": "neighbor_key"}),
-            on="neighbor_key",
-            how="left",
-        )
-        sim_data = [["Profilo", "Struttura", "Similarità", "Dimensioni condivise"]]
-        for _, row in ranking.iterrows():
-            sim_data.append([
-                Paragraph(str(row["full_name"]), styles["small"]),
-                Paragraph(str(row["structure"]), styles["small"]),
-                _fmt(row["similarity"], 1, "%"),
-                _fmt(row.get("shared_dimensions"), 0),
-            ])
-        story.append(_table(sim_data, [55 * mm, 55 * mm, 28 * mm, 36 * mm]))
-
-    story.append(PageBreak())
-    story.append(Paragraph("Attribute grid", styles["h1"]))
+    story.append(Spacer(1, 5 * mm))
     story.append(Paragraph(
-        "Sono riportate esclusivamente le competenze applicabili alla struttura e al profilo.",
+        "Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.",
         styles["subtitle"],
     ))
 
-    for dimension in active_dimensions:
-        sub = catalog[catalog["dimension"].eq(dimension)]
-        active = sub[sub["code"].map(lambda code: bool(applicability.get(code, False)))]
-        if active.empty:
+    story.append(Paragraph("Competenze trasversali", styles["h1"]))
+    for dimension in trans_dims:
+        table = _dimension_competency_table(catalog, dimension, levels, applicability, styles)
+        if table is None:
             continue
-        story.append(Paragraph(
-            f"{dimension} · {_fmt(dims.get(dimension), 0)}/100",
-            styles["h2"],
-        ))
-        grid = [["Codice", "Competenza", "Livello"]]
-        for _, row in active.iterrows():
-            level = str(levels.get(row["code"], "") or "—")
-            grid.append([
-                Paragraph(str(row["code"]), styles["mono"]),
-                Paragraph(str(row["competency"]), styles["small"]),
-                Paragraph(level, styles["center"]),
+        story.append(KeepTogether([
+            Paragraph(f"{dimension} · {_fmt(dims.get(dimension), 0)}/100", styles["h2"]),
+            table,
+            Spacer(1, 3 * mm),
+        ]))
+
+    if specific_dims:
+        story.append(PageBreak())
+        story.append(Paragraph("Competenze specifiche attive", styles["h1"]))
+        for dimension in specific_dims:
+            table = _dimension_competency_table(catalog, dimension, levels, applicability, styles)
+            if table is None:
+                continue
+            story.append(KeepTogether([
+                Paragraph(f"{dimension} · {_fmt(dims.get(dimension), 0)}/100", styles["h2"]),
+                table,
+                Spacer(1, 3 * mm),
+            ]))
+
+    similarity = snapshot.similarity[
+        snapshot.similarity["person_key"].eq(person_key)
+    ].sort_values("rank").head(3)
+    if not similarity.empty:
+        story.append(PageBreak())
+        story.append(Paragraph("Professionisti più simili", styles["h1"]))
+        ranking = similarity.merge(
+            snapshot.professionals[["person_key", "person_id", "full_name", "structure", "cluster_id"]].rename(
+                columns={"person_key": "neighbor_key"}
+            ),
+            on="neighbor_key",
+            how="left",
+        )
+        sim_data = [["Matricola", "Profilo", "Struttura", "Cluster", "Similarità", "Dimensioni"]]
+        for _, row in ranking.iterrows():
+            sim_data.append([
+                str(row.get("person_id") or "—"),
+                Paragraph(str(row["full_name"]), styles["small"]),
+                Paragraph(str(row["structure"]), styles["small"]),
+                str(row.get("cluster_id") or "—"),
+                _fmt(row["similarity"], 1, "%"),
+                _fmt(row.get("shared_dimensions"), 0),
             ])
-        story.append(_table(grid, [22 * mm, 135 * mm, 20 * mm], font_size=6.5))
-        story.append(Spacer(1, 3 * mm))
+        story.append(_table(sim_data, [22 * mm, 46 * mm, 46 * mm, 18 * mm, 25 * mm, 25 * mm]))
 
     doc.build(
         story,
@@ -319,6 +442,7 @@ def department_pdf(snapshot: SnapshotData, profession_code: str, structure: str)
     ].iloc[0]
     catalog = snapshot.catalog[snapshot.catalog["profession_code"].eq(profession_code)]
     trans_dims = catalog.loc[catalog["type"].eq("Trasversale"), "dimension"].drop_duplicates().tolist()
+    active_dims = _active_dimensions(snapshot, profession_code, structure)
     dim_frame = snapshot.dimension_scores[
         snapshot.dimension_scores["person_key"].isin(roster["person_key"])
     ]
@@ -332,41 +456,32 @@ def department_pdf(snapshot: SnapshotData, profession_code: str, structure: str)
     )
     story.append(_kpi_table([
         ("Professionisti", _fmt(stats["n_total"]), f"{_fmt(stats['n_valid'])} profili validi"),
-        ("Totale mediano", f"{_fmt(stats['median_score'])}/100", "reparto"),
-        ("Percentile reparto", f"P{_fmt(stats['department_percentile'])}", "entro professione"),
         ("Completezza", _fmt(stats["completeness"], 0, "%"), "media reparto"),
         ("Cluster prevalente", str(stats.get("prevalent_cluster") or "—"), "profilo descrittivo"),
+        ("Dimensioni attive", _fmt(len(active_dims)), f"{len(trans_dims)} trasversali"),
     ], styles, 380 * mm))
-    story += [Spacer(1, 5 * mm), Paragraph("Profilo medio trasversale", styles["h1"])]
-    means = [float(pd.to_numeric(dim_frame[d], errors="coerce").mean()) for d in trans_dims]
-    story.append(_bar_chart(trans_dims, means, width=360 * mm, height=75 * mm))
 
-    story.append(Paragraph("Rosa", styles["h1"]))
-    roster_data = [["Professionista", "Totale", "Percentile", "Completezza", "Cluster", "Prob. cluster"]]
-    roster = roster.sort_values(["surname", "name"], na_position="last")
-    for _, row in roster.iterrows():
-        roster_data.append([
-            Paragraph(str(row["full_name"]), styles["small"]),
-            _fmt(row["total_score"], 0),
-            f"P{_fmt(row['profession_percentile'], 0)}",
-            _fmt(row["completeness"], 0, "%"),
-            str(row.get("cluster_id") or "—"),
-            _fmt(row.get("cluster_probability"), 0, "%"),
-        ])
-    story.append(_table(roster_data, [85 * mm, 30 * mm, 35 * mm, 35 * mm, 28 * mm, 35 * mm], font_size=7))
+    story += [Spacer(1, 5 * mm), Paragraph("Mediana delle competenze trasversali /100", styles["h1"])]
+    medians = [float(pd.to_numeric(dim_frame[dimension], errors="coerce").median()) for dimension in trans_dims]
+    story.append(_bar_chart(trans_dims, medians, width=360 * mm, height=75 * mm))
 
-    story.append(PageBreak())
-    story.append(Paragraph("Matrice professionisti × dimensioni", styles["h1"]))
-    dim_matrix = roster[["person_key", "full_name"]].merge(dim_frame, on="person_key", how="left")
-    header = ["Professionista"] + trans_dims
-    data = [header]
-    for _, row in dim_matrix.iterrows():
+    story.append(Paragraph("Rosa professionale", styles["h1"]))
+    matrix = roster[["person_key", "person_id", "full_name", "cluster_id", "completeness"]].merge(
+        dim_frame[["person_key"] + trans_dims],
+        on="person_key",
+        how="left",
+    ).sort_values("full_name")
+    data = [["Matricola", "Professionista", "Cluster", "Completezza"] + [_short_dimension(d) for d in trans_dims]]
+    for _, row in matrix.iterrows():
         data.append([
+            str(row.get("person_id") or "—"),
             Paragraph(str(row["full_name"]), styles["small"]),
-            *[_fmt(row.get(dim), 0) for dim in trans_dims],
+            str(row.get("cluster_id") or "—"),
+            _fmt(row["completeness"], 0, "%"),
+            *[_fmt(row.get(dimension), 0) for dimension in trans_dims],
         ])
-    widths = [72 * mm] + [35 * mm] * len(trans_dims)
-    story.append(_table(data, widths, font_size=6.5))
+    widths = [24 * mm, 54 * mm, 18 * mm, 25 * mm] + [32 * mm] * len(trans_dims)
+    story.append(_table(data, widths, font_size=5.9))
 
     doc.build(
         story,
@@ -378,13 +493,23 @@ def department_pdf(snapshot: SnapshotData, profession_code: str, structure: str)
 
 def overview_pdf(snapshot: SnapshotData, profession_code: str, area_label: str | None = None) -> bytes:
     styles = _styles()
-    professionals = snapshot.professionals[snapshot.professionals["profession_code"].eq(profession_code)].copy()
-    departments = snapshot.department_stats[snapshot.department_stats["profession_code"].eq(profession_code)].copy()
+    professionals = snapshot.professionals[
+        snapshot.professionals["profession_code"].eq(profession_code)
+    ].copy()
+    departments = snapshot.department_stats[
+        snapshot.department_stats["profession_code"].eq(profession_code)
+    ].copy()
     if area_label and area_label != "Tutte le aree":
         professionals = professionals[professionals["area_label"].eq(area_label)]
         departments = departments[departments["area_label"].eq(area_label)]
     profession_label = snapshot.profession_label(profession_code)
-    valid = professionals["total_score"].dropna()
+    summary = _dimension_summary(snapshot, profession_code, professionals)
+    active_dimensions = set()
+    for structure in professionals["structure"].dropna().astype(str).unique():
+        active_dimensions.update(_active_dimensions(snapshot, profession_code, structure))
+    catalog_size = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession_code)
+    ].shape[0]
 
     buffer = io.BytesIO()
     doc = _doc(buffer, landscape(A4))
@@ -394,25 +519,50 @@ def overview_pdf(snapshot: SnapshotData, profession_code: str, area_label: str |
         styles,
     )
     story.append(_kpi_table([
-        ("Professionisti", _fmt(len(professionals)), f"{_fmt(valid.size)} profili validi"),
-        ("Totale mediano", f"{_fmt(valid.median())}/100", "professione/area"),
-        ("Completezza", _fmt(professionals["completeness"].mean(), 0, "%"), "media"),
+        ("Professionisti", _fmt(len(professionals)), profession_label),
+        ("Completezza", _fmt(professionals["completeness"].mean(), 0, "%"), "media del perimetro"),
         ("Strutture", _fmt(departments["structure"].nunique()), "incluse"),
+        ("Dimensioni attive", _fmt(len(active_dimensions)), "famiglie di competenza"),
+        ("Competenze", _fmt(catalog_size), "catalogo attivo"),
     ], styles, 265 * mm))
-    story += [Spacer(1, 5 * mm), Paragraph("Strutture", styles["h1"])]
-    table_data = [["Struttura", "Area", "N", "Profili validi", "Mediana", "Percentile", "Completezza", "Cluster"]]
+
+    trans = summary[summary["type"].eq("Trasversale")]
+    if not trans.empty:
+        story += [Spacer(1, 5 * mm), Paragraph("Competenze trasversali · mediana /100", styles["h1"])]
+        story.append(_bar_chart(trans["dimension"].tolist(), trans["score"].tolist(), width=255 * mm, height=72 * mm))
+
+    specific = summary[summary["type"].eq("Specifica")]
+    if not specific.empty:
+        story.append(PageBreak())
+        story.append(Paragraph("Competenze specifiche attive · mediana /100", styles["h1"]))
+        specific_data = [["Dimensione", "Mediana /100", "Profili validi"]]
+        for _, row in specific.iterrows():
+            specific_data.append([
+                Paragraph(str(row["dimension"]), styles["small"]),
+                _fmt(row["score"], 0),
+                _fmt(row["valid"], 0),
+            ])
+        story.append(_table(specific_data, [170 * mm, 42 * mm, 42 * mm], font_size=6.5))
+
+    story.append(PageBreak())
+    story.append(Paragraph("Strutture", styles["h1"]))
+    table_data = [["Struttura", "Area", "N", "Profili validi", "Completezza", "Cluster", "Dimensioni attive"]]
     for _, row in departments.sort_values(["area_label", "structure"]).iterrows():
+        dimensions = _active_dimensions(snapshot, profession_code, str(row["structure"]))
         table_data.append([
             Paragraph(str(row["structure"]), styles["small"]),
             Paragraph(str(row["area_label"]), styles["small"]),
             _fmt(row["n_total"]),
             _fmt(row["n_valid"]),
-            _fmt(row["median_score"]),
-            f"P{_fmt(row['department_percentile'])}",
             _fmt(row["completeness"], 0, "%"),
             str(row.get("prevalent_cluster") or "—"),
+            _fmt(len(dimensions)),
         ])
-    story.append(_table(table_data, [55 * mm, 44 * mm, 15 * mm, 25 * mm, 23 * mm, 25 * mm, 28 * mm, 22 * mm], font_size=6.5))
+    story.append(_table(
+        table_data,
+        [62 * mm, 48 * mm, 16 * mm, 27 * mm, 29 * mm, 25 * mm, 33 * mm],
+        font_size=6.5,
+    ))
     doc.build(
         story,
         onFirstPage=lambda canvas, document: _footer(canvas, document, snapshot),
@@ -426,7 +576,7 @@ def similarity_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
     target = _person_row(snapshot, person_key)
     ranking = snapshot.similarity[snapshot.similarity["person_key"].eq(person_key)].sort_values("rank")
     ranking = ranking.merge(
-        snapshot.professionals[["person_key", "full_name", "structure", "total_score", "profession_percentile"]].rename(columns={"person_key": "neighbor_key"}),
+        snapshot.professionals[["person_key", "person_id", "full_name", "structure", "cluster_id", "completeness"]].rename(columns={"person_key": "neighbor_key"}),
         on="neighbor_key",
         how="left",
     )
@@ -445,18 +595,19 @@ def similarity_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
         "Il confronto è effettuato entro la stessa professione sui profili dimensionali condivisi.",
         styles["subtitle"],
     ))
-    data = [["Rank", "Profilo", "Struttura", "Similarità", "Dimensioni", "Totale", "Percentile"]]
+    data = [["Rank", "Matricola", "Profilo", "Struttura", "Cluster", "Similarità", "Dimensioni", "Completezza"]]
     for _, row in ranking.head(12).iterrows():
         data.append([
             _fmt(row["rank"]),
+            str(row.get("person_id") or "—"),
             Paragraph(str(row["full_name"]), styles["small"]),
             Paragraph(str(row["structure"]), styles["small"]),
+            str(row.get("cluster_id") or "—"),
             _fmt(row["similarity"], 1, "%"),
             _fmt(row.get("shared_dimensions")),
-            _fmt(row["total_score"]),
-            f"P{_fmt(row['profession_percentile'])}",
+            _fmt(row.get("completeness"), 0, "%"),
         ])
-    story.append(_table(data, [14 * mm, 47 * mm, 43 * mm, 25 * mm, 24 * mm, 20 * mm, 23 * mm], font_size=6.5))
+    story.append(_table(data, [12 * mm, 21 * mm, 39 * mm, 37 * mm, 18 * mm, 23 * mm, 22 * mm, 25 * mm], font_size=6.2))
 
     if not ranking.empty:
         compare_key = str(ranking.iloc[0]["neighbor_key"])
@@ -512,23 +663,23 @@ def cluster_pdf(snapshot: SnapshotData, profession_code: str, cluster_id: str | 
         story.append(Paragraph(f"Cluster {cid}", styles["h1"]))
         story.append(_kpi_table([
             ("Professionisti", _fmt(len(roster)), "profili assegnati"),
-            ("Probabilità media", _fmt(roster["cluster_probability"].mean(), 0, "%"), "appartenenza"),
-            ("Totale mediano", f"{_fmt(roster['total_score'].median())}/100", "descrittivo"),
+            ("Aderenza media", _fmt(roster["cluster_probability"].mean(), 0, "%"), "appartenenza"),
+            ("Completezza media", _fmt(roster["completeness"].mean(), 0, "%"), "profili del cluster"),
             ("Strutture", _fmt(roster["structure"].nunique()), "rappresentate"),
         ], styles, 265 * mm))
         if not profile.empty:
             story += [Spacer(1, 4 * mm), Paragraph("Profilo medio", styles["h2"])]
             story.append(_bar_chart(profile["dimension"].tolist(), profile["score"].tolist(), width=255 * mm, height=65 * mm))
-        roster_data = [["Professionista", "Struttura", "Totale", "Percentile", "Probabilità"]]
+        roster_data = [["Matricola", "Professionista", "Struttura", "Completezza", "Aderenza"]]
         for _, row in roster.sort_values(["surname", "name"]).iterrows():
             roster_data.append([
+                str(row.get("person_id") or "—"),
                 Paragraph(str(row["full_name"]), styles["small"]),
                 Paragraph(str(row["structure"]), styles["small"]),
-                _fmt(row["total_score"]),
-                f"P{_fmt(row['profession_percentile'])}",
+                _fmt(row["completeness"], 0, "%"),
                 _fmt(row["cluster_probability"], 0, "%"),
             ])
-        story.append(_table(roster_data, [75 * mm, 75 * mm, 30 * mm, 32 * mm, 35 * mm], font_size=6.5))
+        story.append(_table(roster_data, [24 * mm, 65 * mm, 75 * mm, 35 * mm, 35 * mm], font_size=6.5))
 
     doc.build(
         story,

@@ -1,16 +1,35 @@
-Snapshot: DAPSS-INF-2026-07-01
-Stato: VALIDATED
-Professioni: INF
-Professionisti: 980
-Strutture: 98
-Competenze: 185
-Similarità: 6540 righe
-Cluster: 7
+APPLICATIVO COMPETENZE DAPSS - TEST VERSIONE 1.1.0
+Data test: 21/07/2026
 
-STREAMLIT APPTEST
+SNAPSHOT
+- ID: DAPSS-INF-2026-07-01
+- Stato: VALIDATED
+- Professioni: INF
+- Professionisti: 980
+- Strutture operative nello snapshot: 98 denominazioni
+- Competenze: 185
+- Similarità: 6.540 righe
+- Cluster: 7
+
+STREAMLIT APPTEST - STREAMLIT 1.59.2
 - Panoramica: OK
-- Rosa reparto: OK
+- Rosa reparto, modalità CARTE: OK
+- Rosa reparto, modalità MATRICE: OK
 - Professionista: OK
 - Similarità: OK
 - Cluster: OK
-Tutte le viste: OK
+- Eccezioni runtime: 0
+
+PDF NATIVI
+- Panoramica: generazione OK, 6 pagine
+- Rosa reparto: generazione OK, 2 pagine
+- Professionista: generazione OK, 4 pagine
+- Similarità: generazione OK, 1 pagina
+- Cluster: generazione OK
+- Rendering PDF verificato con pdfium
+- Testi tagliati, sovrapposizioni e glifi rotti: non rilevati nei campioni verificati
+
+VALIDAZIONI STATICHE
+- Compilazione Python di app.py e moduli: OK
+- Snapshot loader: OK
+- Assenza di punteggio generale nelle viste Panoramica, Rosa e Professionista: verificata

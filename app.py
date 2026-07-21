@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
 from utils.charts import (
@@ -13,7 +11,6 @@ from utils.charts import (
     cluster_scatter,
     horizontal_bars,
     radar_chart,
-    score_distribution,
 )
 from utils.reports import (
     cluster_pdf,
@@ -29,16 +26,20 @@ from utils.snapshot import (
     resolve_default_snapshot_path,
 )
 from utils.ui import (
-    attribute_grid,
+    badge_shelf,
+    cluster_role_card,
     department_card,
-    dimension_pills,
+    dimension_score_grid,
+    extract_badges,
+    fm_attribute_profile,
     fmt_percent,
     fmt_score,
     inject_css,
     insight,
     kpi_card,
     professional_card,
-    score_card,
+    profile_identity_card,
+    short_dimension_label,
     similarity_card,
     topbar,
 )
@@ -192,18 +193,101 @@ def _person_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
     return snapshot.professionals[snapshot.professionals["person_key"].eq(person_key)].iloc[0]
 
 
+def _catalog_dimension_order(snapshot: SnapshotData, profession_code: str) -> list[str]:
+    catalog = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession_code)
+    ].sort_values("catalog_order")
+    return catalog["dimension"].drop_duplicates().tolist()
+
+
+def _active_dimensions_for_structures(
+    snapshot: SnapshotData,
+    profession_code: str,
+    structures: list[str] | pd.Series,
+) -> list[str]:
+    structure_set = {str(item) for item in structures if str(item)}
+    mapping = snapshot.structure_mapping[
+        snapshot.structure_mapping["profession_code"].eq(profession_code)
+        & snapshot.structure_mapping["structure"].astype(str).isin(structure_set)
+    ]
+    active: set[str] = set()
+    for raw in mapping["active_dimensions"].fillna("").astype(str):
+        active.update(item.strip() for item in raw.split(";") if item.strip())
+    return [
+        dimension
+        for dimension in _catalog_dimension_order(snapshot, profession_code)
+        if dimension in active
+    ]
+
+
+def _dimension_summary(
+    snapshot: SnapshotData,
+    profession_code: str,
+    people: pd.DataFrame,
+) -> pd.DataFrame:
+    catalog = snapshot.catalog[
+        snapshot.catalog["profession_code"].eq(profession_code)
+    ].sort_values("catalog_order")
+    dimension_types = (
+        catalog.drop_duplicates("dimension")
+        .set_index("dimension")["type"]
+        .to_dict()
+    )
+    dimension_order = catalog["dimension"].drop_duplicates().tolist()
+    scores = snapshot.dimension_scores[
+        snapshot.dimension_scores["person_key"].isin(people["person_key"])
+    ]
+    rows: list[dict] = []
+    for order, dimension in enumerate(dimension_order):
+        if dimension not in scores.columns:
+            continue
+        values = pd.to_numeric(scores[dimension], errors="coerce").dropna()
+        if values.empty:
+            continue
+        rows.append({
+            "dimension": dimension,
+            "score": float(values.median()),
+            "valid": int(values.size),
+            "type": dimension_types.get(dimension, "Specifica"),
+            "order": order,
+        })
+    return pd.DataFrame(rows, columns=["dimension", "score", "valid", "type", "order"])
+
+
+def _department_dimension_counts(
+    snapshot: SnapshotData,
+    profession_code: str,
+    structures: list[str],
+) -> dict[str, int]:
+    return {
+        structure: len(_active_dimensions(snapshot, profession_code, structure))
+        for structure in structures
+    }
+
+
 def render_overview(snapshot: SnapshotData, profession_code: str, profession_label: str, area: str) -> None:
     people = snapshot.professionals[snapshot.professionals["profession_code"].eq(profession_code)].copy()
     departments = snapshot.department_stats[snapshot.department_stats["profession_code"].eq(profession_code)].copy()
     if area != "Tutte le aree":
         people = people[people["area_label"].eq(area)]
         departments = departments[departments["area_label"].eq(area)]
-    valid_scores = people["total_score"].dropna()
+
+    dimension_summary = _dimension_summary(snapshot, profession_code, people)
+    active_dimensions = _active_dimensions_for_structures(
+        snapshot,
+        profession_code,
+        people["structure"].dropna().astype(str).unique().tolist(),
+    )
+    trans_summary = dimension_summary[dimension_summary["type"].eq("Trasversale")]
+    specific_summary = dimension_summary[dimension_summary["type"].eq("Specifica")]
 
     title_col, export_col = st.columns([5, 1])
     with title_col:
         st.markdown("## Panoramica Direzione")
-        insight("Il totale mostra la mediana dei profili validi. Percentili, similarità e cluster sono sempre calcolati entro la professione.")
+        insight(
+            "Ogni valore /100 rappresenta la mediana della singola famiglia di competenze. "
+            "Non viene utilizzato un punteggio generale del professionista."
+        )
     with export_col:
         pdf = overview_pdf(snapshot, profession_code, area)
         st.download_button(
@@ -217,57 +301,71 @@ def render_overview(snapshot: SnapshotData, profession_code: str, profession_lab
 
     k1, k2, k3, k4, k5 = st.columns(5)
     with k1:
-        kpi_card("Totale mediano", f"{fmt_score(valid_scores.median(), 0)} /100", f"{len(valid_scores)} profili validi")
-    with k2:
         kpi_card("Professionisti", fmt_score(len(people), 0), profession_label)
-    with k3:
+    with k2:
         kpi_card("Completezza", fmt_percent(people["completeness"].mean(), 0), "media del perimetro")
-    with k4:
+    with k3:
         kpi_card("Strutture", fmt_score(departments["structure"].nunique(), 0), area)
+    with k4:
+        kpi_card("Dimensioni attive", fmt_score(len(active_dimensions), 0), "famiglie di competenza")
     with k5:
-        kpi_card("Competenze", fmt_score(snapshot.catalog[snapshot.catalog["profession_code"].eq(profession_code)].shape[0], 0), "catalogo attivo")
+        kpi_card(
+            "Competenze",
+            fmt_score(snapshot.catalog[snapshot.catalog["profession_code"].eq(profession_code)].shape[0], 0),
+            "catalogo attivo",
+        )
 
-    left, right = st.columns([1.6, 1])
-    with left:
-        st.markdown("### Distribuzione del totale")
-        st.plotly_chart(score_distribution(valid_scores), width="stretch", config={"displayModeBar": False})
-    with right:
-        st.markdown("### Composizione cluster")
-        if people["cluster_id"].notna().any():
+    st.markdown("### Competenze trasversali · mediana /100")
+    dimension_score_grid(trans_summary[["dimension", "score", "valid"]], columns=4)
+
+    if not specific_summary.empty:
+        st.markdown("### Competenze specifiche attive nel perimetro · mediana /100")
+        dimension_score_grid(specific_summary[["dimension", "score", "valid"]], columns=4)
+
+    st.markdown("### Composizione cluster")
+    if people["cluster_id"].notna().any():
+        cluster_col, note_col = st.columns([1.55, 1])
+        with cluster_col:
             st.plotly_chart(cluster_composition(people), width="stretch", config={"displayModeBar": False})
-        else:
-            st.info("Clustering non presente nello snapshot.")
+        with note_col:
+            insight(
+                "I cluster descrivono configurazioni ricorrenti dei punteggi dimensionali. "
+                "Non rappresentano una classifica di valore."
+            )
+    else:
+        st.info("Clustering non presente nello snapshot.")
 
     st.markdown("### Reparti a colpo d’occhio")
+    structures = departments["structure"].dropna().astype(str).tolist()
+    dimension_counts = _department_dimension_counts(snapshot, profession_code, structures)
     preview = departments.sort_values(["n_total", "structure"], ascending=[False, True]).head(9)
     columns = st.columns(3)
     for index, (_, row) in enumerate(preview.iterrows()):
         with columns[index % 3]:
-            department_card(row)
+            department_card(row, dimension_counts.get(str(row["structure"])))
             if st.button("Apri rosa", key=f"overview_department_{row['structure']}", width="stretch"):
                 _request_view("Rosa reparto", structure=str(row["structure"]))
                 st.rerun()
 
     table = departments[[
-        "structure", "area_label", "n_total", "n_valid", "median_score",
-        "department_percentile", "completeness", "prevalent_cluster",
+        "structure", "area_label", "n_total", "n_valid", "completeness", "prevalent_cluster",
     ]].copy()
-    table.columns = ["Struttura", "Area", "N", "Profili validi", "Totale mediano", "Percentile", "Completezza", "Cluster"]
+    table["active_dimensions"] = table["structure"].astype(str).map(dimension_counts)
+    table.columns = ["Struttura", "Area", "N", "Profili validi", "Completezza", "Cluster", "Dimensioni attive"]
+    sorted_table = table.sort_values(["Area", "Struttura"])
     event = st.dataframe(
-        table.sort_values(["Area", "Struttura"]),
+        sorted_table,
         hide_index=True,
         on_select="rerun",
         selection_mode="single-row",
         key="overview_department_table",
         column_config={
-            "Totale mediano": st.column_config.NumberColumn(format="%.0f /100"),
-            "Percentile": st.column_config.NumberColumn(format="P%.0f"),
             "Completezza": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%"),
         },
     )
     rows = event.selection.rows if event and hasattr(event, "selection") else []
     if rows:
-        selected = table.sort_values(["Area", "Struttura"]).iloc[rows[0]]
+        selected = sorted_table.iloc[rows[0]]
         _request_view("Rosa reparto", structure=str(selected["Struttura"]))
         st.rerun()
 
@@ -289,6 +387,12 @@ def render_department(snapshot: SnapshotData, profession_code: str, selected_str
         & snapshot.department_stats["structure"].eq(selected_structure)
     ].iloc[0]
 
+    active_dims = _active_dimensions(snapshot, profession_code, selected_structure)
+    trans_dims = _transversal_dimensions(snapshot, profession_code)
+    dimension_scores = snapshot.dimension_scores[
+        snapshot.dimension_scores["person_key"].isin(roster["person_key"])
+    ].set_index("person_key")
+
     title_col, export_col = st.columns([5, 1])
     with title_col:
         st.markdown(f"## {selected_structure}")
@@ -303,57 +407,71 @@ def render_department(snapshot: SnapshotData, profession_code: str, selected_str
             width="stretch",
         )
 
-    k1, k2, k3, k4, k5 = st.columns(5)
+    k1, k2, k3, k4 = st.columns(4)
     with k1:
         kpi_card("Professionisti", fmt_score(stats["n_total"], 0), f"{fmt_score(stats['n_valid'], 0)} profili validi")
     with k2:
-        kpi_card("Totale mediano", f"{fmt_score(stats['median_score'], 0)} /100", "reparto")
-    with k3:
-        kpi_card("Percentile reparto", f"P{fmt_score(stats['department_percentile'], 0)}", "entro professione")
-    with k4:
         kpi_card("Completezza", fmt_percent(stats["completeness"], 0), "media reparto")
-    with k5:
-        kpi_card("Cluster prevalente", str(stats.get("prevalent_cluster") or "—"), "descrittivo")
+    with k3:
+        kpi_card("Cluster prevalente", str(stats.get("prevalent_cluster") or "—"), "profilo descrittivo")
+    with k4:
+        kpi_card("Dimensioni attive", fmt_score(len(active_dims), 0), f"{len(trans_dims)} trasversali")
 
-    active_dims = _active_dimensions(snapshot, profession_code, selected_structure)
-    trans_dims = _transversal_dimensions(snapshot, profession_code)
-    specific_dims = [dim for dim in active_dims if dim not in trans_dims]
-    dimension_scores = snapshot.dimension_scores[
-        snapshot.dimension_scores["person_key"].isin(roster["person_key"])
-    ].set_index("person_key")
-    specific_scores = dimension_scores[specific_dims].mean(axis=1, skipna=True) if specific_dims else pd.Series(np.nan, index=dimension_scores.index)
-
-    mode = st.segmented_control("Visualizzazione rosa", ["CARTE", "MATRICE"], default="CARTE", key="roster_mode", label_visibility="collapsed")
+    mode = st.segmented_control(
+        "Visualizzazione rosa",
+        ["CARTE", "MATRICE"],
+        default="CARTE",
+        key="roster_mode",
+        label_visibility="collapsed",
+    )
     if mode == "CARTE":
         sorted_roster = roster.sort_values(["surname", "name"])
         columns = st.columns(3)
         for index, (_, person) in enumerate(sorted_roster.iterrows()):
+            person_scores = (
+                dimension_scores.loc[person["person_key"], trans_dims]
+                if person["person_key"] in dimension_scores.index
+                else pd.Series(index=trans_dims, dtype=float)
+            )
             with columns[index % 3]:
-                professional_card(person, specific_scores.get(person["person_key"], np.nan))
+                professional_card(person, person_scores, extract_badges(person))
                 if st.button("Apri profilo", key=f"roster_person_{person['person_key']}", width="stretch"):
                     _request_view("Professionista", person_key=str(person["person_key"]))
                     st.rerun()
     else:
         table = roster[[
-            "person_key", "full_name", "total_score", "profession_percentile",
-            "completeness", "cluster_id", "cluster_probability",
-        ]].copy()
-        table["specific_score"] = table["person_key"].map(specific_scores)
-        table = table[["full_name", "total_score", "profession_percentile", "specific_score", "completeness", "cluster_id", "cluster_probability", "person_key"]]
-        table.columns = ["Professionista", "Totale", "Percentile", "Specifiche", "Completezza", "Cluster", "Probabilità", "person_key"]
-        visible = table.drop(columns="person_key")
+            "person_key", "person_id", "full_name", "completeness", "cluster_id",
+        ]].merge(
+            dimension_scores.reset_index()[["person_key"] + trans_dims],
+            on="person_key",
+            how="left",
+        )
+        table["Badge"] = roster.set_index("person_key").loc[table["person_key"]].apply(
+            lambda row: len(extract_badges(row)), axis=1
+        ).values
+        rename = {
+            "person_id": "Matricola",
+            "full_name": "Professionista",
+            "completeness": "Completezza",
+            "cluster_id": "Cluster",
+        }
+        rename.update({dimension: short_dimension_label(dimension) for dimension in trans_dims})
+        table = table.rename(columns=rename)
+        visible_columns = ["Matricola", "Professionista", "Cluster", "Badge", "Completezza"] + [
+            short_dimension_label(dimension) for dimension in trans_dims
+        ]
         event = st.dataframe(
-            visible,
+            table[visible_columns],
             hide_index=True,
             on_select="rerun",
             selection_mode="single-row",
             key="roster_matrix",
             column_config={
-                "Totale": st.column_config.NumberColumn(format="%.0f /100"),
-                "Percentile": st.column_config.NumberColumn(format="P%.0f"),
-                "Specifiche": st.column_config.NumberColumn(format="%.0f"),
                 "Completezza": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%"),
-                "Probabilità": st.column_config.NumberColumn(format="%.0f%%"),
+                **{
+                    short_dimension_label(dimension): st.column_config.NumberColumn(format="%.0f /100")
+                    for dimension in trans_dims
+                },
             },
         )
         rows = event.selection.rows if event and hasattr(event, "selection") else []
@@ -372,15 +490,15 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
     applicability = snapshot.applicability[snapshot.applicability["person_key"].eq(person_key)].iloc[0]
     dim_scores = snapshot.dimension_scores[snapshot.dimension_scores["person_key"].eq(person_key)].iloc[0]
     active_dims = _active_dimensions(snapshot, profession_code, str(person["structure"]))
-    cohort_size = snapshot.professionals[
-        snapshot.professionals["profession_code"].eq(profession_code)
-        & snapshot.professionals["total_score"].notna()
-    ].shape[0]
+    transversal_catalog_dims = catalog.loc[catalog["type"].eq("Trasversale"), "dimension"].drop_duplicates().tolist()
+    trans_dims = [dimension for dimension in transversal_catalog_dims if dimension in active_dims]
+    specific_dims = [dimension for dimension in active_dims if dimension not in trans_dims]
+    badges = extract_badges(person)
 
     title_col, export_col = st.columns([5, 1])
     with title_col:
-        st.markdown(f"## {person['full_name']}")
-        st.caption(f"{person['profession_label']} · {person['structure']} · {person['area_label']}")
+        st.markdown("## Profilo professionista")
+        st.caption("Attribute profile · livelli Benner e punteggi delle singole famiglie di competenze")
     with export_col:
         st.download_button(
             "Esporta PDF",
@@ -391,39 +509,48 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
             width="stretch",
         )
 
-    c1, c2, c3, c4 = st.columns([1.15, 1, 1, 1])
-    with c1:
-        score_card(person["total_score"], person["profession_percentile"], str(person["profession_label"]), cohort_size)
-    with c2:
-        kpi_card("Completezza", fmt_percent(person["completeness"], 0), f"{fmt_score(person['valid_applicable'], 0)}/{fmt_score(person['applicable_count'], 0)} competenze")
-    with c3:
-        kpi_card("Cluster", str(person.get("cluster_id") or "—"), fmt_percent(person.get("cluster_probability"), 0))
-    with c4:
-        kpi_card("Badge", "0", "struttura pronta per l’attivazione")
+    identity_col, cluster_col, badge_col = st.columns([1.35, .85, 1.2])
+    with identity_col:
+        profile_identity_card(person)
+    with cluster_col:
+        cluster_role_card(person.get("cluster_id"), person.get("cluster_probability"))
+    with badge_col:
+        badge_shelf(badges)
 
-    dimension_frame = pd.DataFrame({
-        "Dimensione": active_dims,
-        "Score": [pd.to_numeric(dim_scores.get(dim), errors="coerce") for dim in active_dims],
-    })
-    st.markdown("### Profilo dimensionale")
-    dimension_pills(active_dims)
-    st.plotly_chart(horizontal_bars(dimension_frame, "Dimensione", "Score"), width="stretch", config={"displayModeBar": False})
-
-    detail_mode = st.segmented_control(
-        "Dettaglio profilo",
-        ["DIMENSIONI", "TUTTE LE COMPETENZE"],
-        default="TUTTE LE COMPETENZE",
-        key="profile_detail_mode",
-        label_visibility="collapsed",
-    )
-    if detail_mode == "DIMENSIONI":
-        st.dataframe(
-            dimension_frame,
-            hide_index=True,
-            column_config={"Score": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f /100")},
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        kpi_card(
+            "Completezza",
+            fmt_percent(person["completeness"], 0),
+            f"{fmt_score(person['valid_applicable'], 0)}/{fmt_score(person['applicable_count'], 0)} competenze",
         )
-    else:
-        attribute_grid(catalog, levels, applicability, dim_scores, active_dims)
+    with m2:
+        kpi_card("Dimensioni attive", fmt_score(len(active_dims), 0), f"{len(trans_dims)} trasversali")
+    with m3:
+        kpi_card("Matricola", str(person.get("person_id") or "—"), str(person.get("profession_label") or ""))
+
+    insight(
+        "Ogni famiglia mostra il proprio punteggio /100. Ogni competenza è rappresentata "
+        "dal mini-badge del livello Benner: N, PAV, C, A o E."
+    )
+
+    fm_attribute_profile(
+        catalog,
+        levels,
+        applicability,
+        dim_scores,
+        trans_dims,
+        title="Competenze trasversali",
+    )
+    if specific_dims:
+        fm_attribute_profile(
+            catalog,
+            levels,
+            applicability,
+            dim_scores,
+            specific_dims,
+            title="Competenze specifiche attive",
+        )
 
     st.markdown("### Professionisti simili")
     ranking = snapshot.similarity[snapshot.similarity["person_key"].eq(person_key)].sort_values("rank").head(3)
@@ -445,7 +572,7 @@ def render_similarity(snapshot: SnapshotData, profession_code: str, person_key: 
     target = _person_row(snapshot, person_key)
     ranking = snapshot.similarity[snapshot.similarity["person_key"].eq(person_key)].sort_values("rank").copy()
     ranking = ranking.merge(
-        snapshot.professionals[["person_key", "full_name", "structure", "total_score", "profession_percentile", "completeness"]].rename(columns={"person_key": "neighbor_key"}),
+        snapshot.professionals[["person_key", "person_id", "full_name", "structure", "cluster_id", "completeness"]].rename(columns={"person_key": "neighbor_key"}),
         on="neighbor_key",
         how="left",
     )
@@ -475,15 +602,20 @@ def render_similarity(snapshot: SnapshotData, profession_code: str, person_key: 
         with columns[index]:
             similarity_card(neighbor, item["similarity"], item.get("shared_dimensions"))
 
-    table = ranking[["full_name", "structure", "similarity", "shared_dimensions", "total_score", "profession_percentile", "neighbor_key"]].copy()
-    table.columns = ["Professionista", "Struttura", "Similarità", "Dimensioni condivise", "Totale", "Percentile", "neighbor_key"]
+    table = ranking[[
+        "person_id", "full_name", "structure", "similarity", "shared_dimensions",
+        "cluster_id", "completeness", "neighbor_key",
+    ]].copy()
+    table.columns = [
+        "Matricola", "Professionista", "Struttura", "Similarità",
+        "Dimensioni condivise", "Cluster", "Completezza", "neighbor_key",
+    ]
     st.dataframe(
         table.drop(columns="neighbor_key"),
         hide_index=True,
         column_config={
             "Similarità": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
-            "Totale": st.column_config.NumberColumn(format="%.0f /100"),
-            "Percentile": st.column_config.NumberColumn(format="P%.0f"),
+            "Completezza": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%"),
         },
     )
 
@@ -524,7 +656,7 @@ def render_clusters(snapshot: SnapshotData, profession_code: str) -> None:
             kpi_card(
                 f"Cluster {cluster_id}",
                 fmt_score(len(roster), 0),
-                f"mediana {fmt_score(roster['total_score'].median(), 0)} /100",
+                f"aderenza media {fmt_percent(roster['cluster_probability'].mean(), 0)}",
             )
 
     st.plotly_chart(cluster_scatter(assignments, people), width="stretch", config={"displayModeBar": False})
@@ -549,7 +681,7 @@ def render_clusters(snapshot: SnapshotData, profession_code: str) -> None:
     with right:
         st.markdown("### Rosa del cluster")
         roster = people[people["cluster_id"].eq(selected_cluster)][[
-            "full_name", "structure", "total_score", "profession_percentile", "cluster_probability", "person_key"
+            "person_id", "full_name", "structure", "completeness", "cluster_probability", "person_key"
         ]].sort_values(["structure", "full_name"])
         event = st.dataframe(
             roster.drop(columns="person_key"),
@@ -558,9 +690,9 @@ def render_clusters(snapshot: SnapshotData, profession_code: str) -> None:
             selection_mode="single-row",
             key="cluster_roster",
             column_config={
-                "total_score": st.column_config.NumberColumn("Totale", format="%.0f /100"),
-                "profession_percentile": st.column_config.NumberColumn("Percentile", format="P%.0f"),
-                "cluster_probability": st.column_config.NumberColumn("Probabilità", format="%.0f%%"),
+                "person_id": "Matricola",
+                "cluster_probability": st.column_config.NumberColumn("Aderenza", format="%.0f%%"),
+                "completeness": st.column_config.ProgressColumn("Completezza", min_value=0, max_value=100, format="%.0f%%"),
                 "full_name": "Professionista",
                 "structure": "Struttura",
             },

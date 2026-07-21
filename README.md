@@ -1,20 +1,41 @@
-# Applicativo Competenze DAPSS — Cockpit Direzione
+# Applicativo Competenze DAPSS - Cockpit Direzione
 
-Applicazione Streamlit a schermata unica per la consultazione direzionale delle competenze professionali.
+Applicazione Streamlit a schermata unica per la consultazione direzionale delle competenze professionali, con impostazione visuale ispirata a Football Manager.
 
 ## Viste
 
-- **Panoramica**: totale professionale, completezza, distribuzione, reparti e cluster.
-- **Rosa reparto**: card Football Manager e matrice selezionabile.
-- **Professionista**: totale `/100`, percentile entro professione, attribute grid, similarità e cluster.
+- **Panoramica**: completezza, strutture, dimensioni attive, mediana `/100` di ogni famiglia di competenze e composizione dei cluster.
+- **Rosa reparto**: card professionali tipo player card e matrice delle otto dimensioni trasversali.
+- **Professionista**: profilo Football Manager con matricola, cluster con stelle di aderenza, spazio badge e tutte le competenze con mini-badge Benner.
 - **Similarità**: shortlist e confronto dimensionale entro la stessa professione.
 - **Cluster**: mappa, profili medi e rosa del cluster.
 
-Ogni vista dispone di un report PDF nativo. Il PDF non è uno screenshot: usa testo e grafici vettoriali e impaginazione controllata.
+Il punteggio generale unico e il relativo percentile non sono utilizzati nell'interfaccia. I valori sintetici mostrati sono sempre riferiti alle singole **dimensioni/famiglie di competenza**, in scala 0-100.
+
+Ogni vista dispone di un report PDF nativo. Il PDF non è uno screenshot: usa testo e grafici vettoriali e un'impaginazione controllata.
+
+## Profilo Football Manager
+
+La scheda professionista segue questa gerarchia:
+
+```text
+Identità e matricola
+Cluster di appartenenza + stelle di aderenza
+Badge / credential
+Completezza
+Competenze trasversali
+  Dimensione + punteggio /100
+    Competenza + livello Benner N / PAV / C / A / E
+Competenze specifiche attive
+  Dimensione + punteggio /100
+    Competenza + livello Benner N / PAV / C / A / E
+```
+
+Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.
 
 ## Contratto dati
 
-L'app non legge direttamente i 97 file operativi. Legge uno **snapshot ufficiale** generato dal merge:
+L'app non legge direttamente i file operativi. Legge uno **snapshot ufficiale** generato dal merge:
 
 ```text
 manifest.json
@@ -55,9 +76,9 @@ python tools/build_snapshot.py \
   --validated
 ```
 
-La formula `TOTAL_<PROF>_V1` conserva il comportamento dell'app precedente: media non pesata delle dimensioni trasversali disponibili, in scala 0–100. Il percentile è calcolato entro la professione.
+Lo snapshot V1 conserva alcuni campi tecnici preesistenti, come `total_score` e `profession_percentile`, per compatibilità e audit. Le nuove viste direzionali non li utilizzano come indicatori visuali.
 
-Il clustering è precalcolato nello snapshot. L'app è indipendente dalla strategia di pubblicazione: potrà leggere sia cluster ricalcolati a ogni snapshot sia assegnazioni basate su centroidi di riferimento, purché fornite nello stesso contratto.
+Il clustering e la similarità sono precalcolati nello snapshot e operano sui profili dimensionali entro la professione.
 
 ## Avvio
 
@@ -69,25 +90,25 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-È possibile impostare uno snapshot esterno senza copiarlo nella cartella dell'app:
+È possibile impostare uno snapshot esterno:
 
 ```bash
 SNAPSHOT_PATH=/percorso/Snapshot_DAPSS.zip streamlit run app.py
 ```
 
-In alternativa, la Direzione può sostituire lo snapshot dalla piccola azione `Snapshot` nell'header.
+In alternativa, la Direzione può sostituire lo snapshot dall'azione `Snapshot` nell'header.
 
 ## Privacy
 
 - Nessuna API OneDrive/Graph.
 - Nessun database esterno.
 - Il dataset viene caricato nella sessione dell'app.
-- I PDF sono classificati `Uso interno` e riportano snapshot e data di generazione.
-- Non pubblicare la cartella `data/snapshot` in repository accessibili a soggetti non autorizzati.
+- I PDF riportano `Uso interno`, snapshot e data di generazione.
+- Non pubblicare `data/snapshot` in repository accessibili a soggetti non autorizzati.
 
 ## Versione Streamlit
 
-Il progetto richiede Streamlit 1.59 o successivo della serie 1.x per navigazione a `segmented_control`, selezione delle righe nelle tabelle e cache con scope di sessione.
+Il progetto richiede Streamlit 1.59 o successivo della serie 1.x per `segmented_control`, selezione delle righe e cache con scope di sessione.
 
 ## Legacy
 

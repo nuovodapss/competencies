@@ -1,2 +1,2 @@
-Questa distribuzione non contiene dati personali.
-Generare lo snapshot con tools/build_snapshot.py oppure impostare SNAPSHOT_PATH.
+Questa edizione contiene solo il codice sorgente e non include dati personali.
+Generare o copiare qui uno snapshot ufficiale prima dell'avvio, oppure impostare SNAPSHOT_PATH.

@@ -87,7 +87,7 @@ def radar_chart(target: pd.Series, comparison: pd.Series | None, dimensions: lis
 
 def cluster_scatter(assignments: pd.DataFrame, professionals: pd.DataFrame) -> go.Figure:
     frame = assignments.merge(
-        professionals[["person_key", "full_name", "structure", "total_score"]],
+        professionals[["person_key", "person_id", "full_name", "structure", "completeness"]],
         on="person_key",
         how="left",
     )
@@ -98,8 +98,9 @@ def cluster_scatter(assignments: pd.DataFrame, professionals: pd.DataFrame) -> g
         color="cluster_id",
         hover_name="full_name",
         hover_data={
+            "person_id": True,
             "structure": True,
-            "total_score": ":.1f",
+            "completeness": ":.0f",
             "cluster_probability": ":.1f",
             "embedding_x": False,
             "embedding_y": False,
