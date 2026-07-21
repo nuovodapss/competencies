@@ -1,0 +1,16 @@
+Snapshot: DAPSS-INF-2026-07-01
+Stato: VALIDATED
+Professioni: INF
+Professionisti: 980
+Strutture: 98
+Competenze: 185
+Similarità: 6540 righe
+Cluster: 7
+
+STREAMLIT APPTEST
+- Panoramica: OK
+- Rosa reparto: OK
+- Professionista: OK
+- Similarità: OK
+- Cluster: OK
+Tutte le viste: OK

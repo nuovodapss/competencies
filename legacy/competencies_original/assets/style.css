@@ -1,0 +1,206 @@
+/* =============================== */
+/* COLOR VARIABLES                 */
+/* =============================== */
+
+:root{
+  --green:#1B7F5A;
+  --green-dark:#176d4e;
+  --sidebar:#F5FAF7;
+  --border:#e5e7eb;
+}
+
+
+/* =============================== */
+/* SIDEBAR                         */
+/* =============================== */
+
+section[data-testid="stSidebar"]{
+  background:var(--sidebar) !important;
+}
+
+
+/* =============================== */
+/* BUTTONS                         */
+/* =============================== */
+
+div[data-testid="stButton"] > button,
+div[data-testid="stDownloadButton"] > button{
+  background:var(--green) !important;
+  color:white !important;
+  border:none !important;
+  border-radius:8px !important;
+}
+
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover{
+  background:var(--green-dark) !important;
+}
+
+
+/* =============================== */
+/* SELECT / MULTISELECT            */
+/* =============================== */
+
+div[data-baseweb="select"] > div{
+  background:white !important;
+  border-radius:8px !important;
+}
+
+
+/* =============================== */
+/* MULTISELECT CHIPS               */
+/* =============================== */
+
+span[data-baseweb="tag"]{
+  background:var(--green) !important;
+  color:white !important;
+}
+
+span[data-baseweb="tag"] svg{
+  color:white !important;
+}
+
+
+/* =============================== */
+/* INPUT FOCUS                     */
+/* =============================== */
+
+input:focus,
+textarea:focus,
+div[data-baseweb="select"] *:focus{
+  outline:none !important;
+  border-color:var(--green) !important;
+  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
+}
+
+
+/* =============================== */
+/* SLIDER CLEAN                    */
+/* =============================== */
+
+/* elimina container */
+.stSlider > div{
+  background:transparent !important;
+  padding:0 !important;
+}
+
+/* slider wrapper */
+.stSlider [data-baseweb="slider"]{
+  background:transparent !important;
+}
+
+/* track base */
+.stSlider [data-baseweb="slider"] > div{
+  background:#cbd5e1 !important;
+  height:4px !important;
+  border-radius:4px !important;
+}
+
+/* track attiva */
+.stSlider [data-baseweb="slider"] > div > div{
+  background:var(--green) !important;
+}
+
+/* pallino */
+.stSlider [role="slider"]{
+  background:var(--green) !important;
+  border:2px solid white !important;
+  width:16px !important;
+  height:16px !important;
+}
+
+/* numero slider */
+.stSlider span{
+  color:var(--green) !important;
+}
+
+
+/* =============================== */
+/* CHECKBOX / RADIO / TOGGLE       */
+/* =============================== */
+
+div[data-baseweb="checkbox"] input:checked + div{
+  background:var(--green) !important;
+  border-color:var(--green) !important;
+}
+
+div[role="radiogroup"] input:checked + div{
+  background:var(--green) !important;
+  border-color:var(--green) !important;
+}
+
+div[data-baseweb="switch"] input:checked + div{
+  background:var(--green) !important;
+}
+
+
+/* =============================== */
+/* PROGRESS BAR                    */
+/* =============================== */
+
+div[data-testid="stProgress"] > div > div{
+  background:var(--green) !important;
+}
+
+
+/* =============================== */
+/* FILE UPLOADER                   */
+/* =============================== */
+
+div[data-testid="stFileUploaderDropzone"]{
+  border-color:#d1d5db !important;
+  box-shadow:none !important;
+}
+
+div[data-testid="stFileUploaderDropzone"]:focus-within{
+  border-color:var(--green) !important;
+  box-shadow:0 0 0 2px rgba(27,127,90,0.15) !important;
+}
+
+
+/* =============================== */
+/* CARD STYLE                      */
+/* =============================== */
+
+.card{
+  background:white;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:20px;
+  margin-bottom:20px;
+  box-shadow:0 1px 3px rgba(0,0,0,0.04);
+}
+
+.card h2{
+  margin-bottom:8px;
+}
+
+.card p{
+  color:#4b5563;
+}
+/* ================================= */
+/* STREAMLIT SLIDER — REMOVE BOX     */
+/* ================================= */
+
+.stSlider [data-baseweb="slider"]{
+    background: transparent !important;
+}
+
+.stSlider [data-baseweb="slider"] > div{
+    background: transparent !important;
+}
+
+/* track base */
+.stSlider [data-baseweb="slider"] > div > div{
+    height:4px !important;
+}
+
+/* track inattiva */
+.stSlider [data-baseweb="slider"] > div > div:last-child{
+    background:#cbd5e1 !important;
+}
+
+/* track attiva */
+.stSlider [data-baseweb="slider"] > div > div:first-child{
+    background:#1B7F5A !important;
+}

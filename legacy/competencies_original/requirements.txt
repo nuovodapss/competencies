@@ -1,0 +1,8 @@
+streamlit
+pandas
+altair
+scikit-learn>=1.5.0
+umap-learn>=0.5.6
+plotly>=5.24.1
+reportlab>=4.2.0
+openpyxl

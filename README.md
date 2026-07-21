@@ -1,71 +1,94 @@
-# competencies
+# Applicativo Competenze DAPSS — Cockpit Direzione
 
-App Streamlit per mappatura competenze infermieristiche.
+Applicazione Streamlit a schermata unica per la consultazione direzionale delle competenze professionali.
 
-## Dataset (catalogo e master)
+## Viste
 
-Nel repo sono versionati **solo**:
+- **Panoramica**: totale professionale, completezza, distribuzione, reparti e cluster.
+- **Rosa reparto**: card Football Manager e matrice selezionabile.
+- **Professionista**: totale `/100`, percentile entro professione, attribute grid, similarità e cluster.
+- **Similarità**: shortlist e confronto dimensionale entro la stessa professione.
+- **Cluster**: mappa, profili medi e rosa del cluster.
 
-- `data/catalog_competenze.csv` → metadati (Codice/Etichetta)
-- `data/anagrafica.csv` → ID/Nome/Cognome/Struttura *(gestito da steward)*
-- `data/master_long.csv` → storico valutazioni in formato **long** *(gestito da steward)*
+Ogni vista dispone di un report PDF nativo. Il PDF non è uno screenshot: usa testo e grafici vettoriali e impaginazione controllata.
 
-> Nota: se il repo contiene dati personali, usa repo PRIVATO + branch protection + CODEOWNERS.
+## Contratto dati
 
-## Form IFO → submission (senza scrittura su GitHub)
+L'app non legge direttamente i 97 file operativi. Legge uno **snapshot ufficiale** generato dal merge:
 
-Pagina: `0_Form_Valutazione_IFO`
-
-- precompila i livelli partendo dall'ultima valutazione disponibile (logica LOCF)
-- genera un file CSV di **submission** da scaricare
-- l'IFO invia la submission ai 2-3 steward
-
-## Steward: merge submission e commit
-
-Da root del progetto:
-
-```bash
-python tools/merge_submissions.py --submissions /percorso/cartella_con_csv
+```text
+manifest.json
+professionals.csv.gz
+catalog.csv.gz
+structure_mapping.csv.gz
+competency_values.csv.gz
+applicability.csv.gz
+dimension_scores.csv.gz
+similarity.csv.gz
+cluster_assignments.csv.gz
+cluster_profiles.csv.gz
+department_stats.csv.gz
 ```
 
-Aggiorna i file:
-- `data/anagrafica.csv`
-- `data/master_long.csv`
+Il catalogo e la mappa non sono hard-coded. Lo snapshot deriva da:
 
-Poi fai commit/push su GitHub.
-
-## Inizializzazione da un "Dataset Definitivo" wide
-
-Se hai già un Excel wide iniziale:
-
-```bash
-python tools/init_from_definitivo.py --excel "/percorso/Dataset Definitivo.xlsx" --data-valutazione 2026-01-07 --compilatore "IMPORT"
+```text
+00_GOVERNANCE/
+  01_Cataloghi_Competenze/<PROF>_Catalogo_Competenze.xlsx
+  02_Mappe/Mappa_Strutture_Dimensioni_Competenza_<PROF>.xlsx
+10_DATI_OPERATIVI/
+  <Area>/<Struttura>_<PROF>.xlsx
 ```
 
-## Export (opzionale) del wide corrente
+L'applicabilità viene stabilita usando il valore esatto della colonna **Dimensione** del catalogo.
+
+## Generazione snapshot
 
 ```bash
-python tools/build_definitivo_wide.py --out exports/Dataset_Definitivo.xlsx
+python tools/build_snapshot.py \
+  --operational-dir /percorso/10_DATI_OPERATIVI \
+  --governance-dir /percorso/00_GOVERNANCE \
+  --output-dir data/snapshot \
+  --zip-output Snapshot_DAPSS.zip \
+  --snapshot-id DAPSS-INF-2026-07-01 \
+  --cluster-strategy recompute \
+  --validated
 ```
 
-## Due app separate
+La formula `TOTAL_<PROF>_V1` conserva il comportamento dell'app precedente: media non pesata delle dimensioni trasversali disponibili, in scala 0–100. Il percentile è calcolato entro la professione.
 
-Questa repo contiene **due applicazioni Streamlit**:
+Il clustering è precalcolato nello snapshot. L'app è indipendente dalla strategia di pubblicazione: potrà leggere sia cluster ricalcolati a ogni snapshot sia assegnazioni basate su centroidi di riferimento, purché fornite nello stesso contratto.
 
-- **App Steward (analisi)**: `app.py` (multipage in `pages/`)
-- **App IFO (solo form + submission)**: `ifo_app.py` (single-page)
-
-### Avvio in locale
+## Avvio
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
 streamlit run app.py
-streamlit run ifo_app.py
 ```
 
-### Deploy su Streamlit Community Cloud
+È possibile impostare uno snapshot esterno senza copiarlo nella cartella dell'app:
 
-Crea **due app** puntando allo stesso repository e imposta il *Main file path* rispettivamente a:
-- `app.py`
-- `ifo_app.py`
+```bash
+SNAPSHOT_PATH=/percorso/Snapshot_DAPSS.zip streamlit run app.py
+```
 
-Poi, nelle *App settings → Sharing*, imposta la privacy e invita via email i viewer corretti.
+In alternativa, la Direzione può sostituire lo snapshot dalla piccola azione `Snapshot` nell'header.
+
+## Privacy
+
+- Nessuna API OneDrive/Graph.
+- Nessun database esterno.
+- Il dataset viene caricato nella sessione dell'app.
+- I PDF sono classificati `Uso interno` e riportano snapshot e data di generazione.
+- Non pubblicare la cartella `data/snapshot` in repository accessibili a soggetti non autorizzati.
+
+## Versione Streamlit
+
+Il progetto richiede Streamlit 1.59 o successivo della serie 1.x per navigazione a `segmented_control`, selezione delle righe nelle tabelle e cache con scope di sessione.
+
+## Legacy
+
+La cartella `legacy/competencies_original` conserva una copia dell'applicazione precedente e dell'app IFO, senza influenzare la nuova navigazione.
