@@ -30,6 +30,7 @@ from utils.ui import (
     cluster_role_card,
     department_card,
     dimension_score_grid,
+    extract_badge_records,
     extract_badges,
     fm_attribute_profile,
     fmt_percent,
@@ -434,7 +435,7 @@ def render_department(snapshot: SnapshotData, profession_code: str, selected_str
                 else pd.Series(index=trans_dims, dtype=float)
             )
             with columns[index % 3]:
-                professional_card(person, person_scores, extract_badges(person))
+                professional_card(person, person_scores, extract_badge_records(person))
                 if st.button("Apri profilo", key=f"roster_person_{person['person_key']}", width="stretch"):
                     _request_view("Professionista", person_key=str(person["person_key"]))
                     st.rerun()
@@ -493,7 +494,7 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
     transversal_catalog_dims = catalog.loc[catalog["type"].eq("Trasversale"), "dimension"].drop_duplicates().tolist()
     trans_dims = [dimension for dimension in transversal_catalog_dims if dimension in active_dims]
     specific_dims = [dimension for dimension in active_dims if dimension not in trans_dims]
-    badges = extract_badges(person)
+    badges = extract_badge_records(person)
 
     title_col, export_col = st.columns([5, 1])
     with title_col:

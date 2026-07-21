@@ -1,50 +1,10 @@
-APPLICATIVO COMPETENZE DAPSS - TEST VERSIONE 1.2.0
-Data test: 21/07/2026
+TEST APPLICATIVO COMPETENZE DAPSS v1.3.0
 
-SNAPSHOT
-- ID: DAPSS-INF-2026-07-01-R2
-- Stato: VALIDATED
-- Professioni: INF
-- Professionisti: 980
-- Strutture operative nello snapshot: 98 denominazioni
-- Competenze: 185
-- Affinità: 6.540 righe
-- Cluster: 7
-
-CORREZIONE RENDERING HTML
-- Componenti custom migrati a st.html: OK
-- Markup compattato prima del rendering: OK
-- Frammenti HTML visualizzati come Markdown/codice nei test: 0
-- Panoramica, Rosa reparto e Professionista: nessuna eccezione runtime
-
-STREAMLIT APPTEST - STREAMLIT 1.59.2
-- Panoramica: OK
-- Rosa reparto, modalità CARTE: OK
-- Rosa reparto, modalità MATRICE: OK
-- Professionista: OK
-- Similarità: OK
-- Cluster: OK
-- Eccezioni runtime: 0
-
-AFFINITÀ V2
-- Versione: SIM_SHARED_DIMENSION_RBF_V2
-- Metodo: kernel gaussiano su distanza quadratica media standardizzata
-- Gamma: 2.0
-- Scala minima per dimensione: 12,5 punti
-- Mediana delle shortlist: 75,2/100
-- 90° percentile delle shortlist: 92,0/100
-- Mediana del primo profilo simile: 90,2/100
-- Metodo precedente: mediana 99,8/100 nelle shortlist
-
-PDF NATIVI
-- Panoramica: generazione e rendering PDFium OK
-- Rosa reparto: generazione e rendering PDFium OK
-- Professionista: generazione e rendering PDFium OK
-- Affinità: generazione e rendering PDFium OK
-- Cluster: generazione e rendering PDFium OK
-- Titoli e colonne aggiornati da Similarità % ad Affinità /100
-
-VALIDAZIONI STATICHE
-- Compilazione Python di app.py, utils e tools: OK
-- Snapshot validator: OK
-- Checksums snapshot: OK
+- Persona verificata: Silvia Masseroli, matricola 8463, person_key INF:8463
+- Badge assegnato: Medical Tattoo
+- Asset badge presente e leggibile
+- Campi snapshot badge_ids e badge_labels presenti
+- Rendering card rosa predisposto con miniatura badge
+- Rendering profilo predisposto con medaglione badge
+- Snapshot validato con schema DAPSS_SNAPSHOT_V1
+- Nessuna modifica ai punteggi, similarità o clustering

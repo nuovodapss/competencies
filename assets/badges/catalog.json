@@ -1,0 +1,8 @@
+{
+  "medical_tattoo": {
+    "label": "Medical Tattoo",
+    "description": "Credential professionale Medical Tattoo",
+    "image": "medical_tattoo.png",
+    "category": "Credential clinica"
+  }
+}

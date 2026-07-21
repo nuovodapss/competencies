@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import base64
 import html
+import json
 import math
 import re
 import textwrap
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
@@ -86,6 +89,109 @@ def cluster_stars(probability: object) -> tuple[str, int]:
 
 def short_dimension_label(dimension: str) -> str:
     return SHORT_DIMENSION_LABELS.get(str(dimension), str(dimension))
+
+
+@lru_cache(maxsize=1)
+def _badge_catalog() -> dict[str, dict]:
+    catalog_path = Path(__file__).resolve().parents[1] / "assets" / "badges" / "catalog.json"
+    if not catalog_path.exists():
+        return {}
+    try:
+        return json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+@lru_cache(maxsize=32)
+def _badge_image_uri(filename: str) -> str:
+    if not filename:
+        return ""
+    image_path = Path(__file__).resolve().parents[1] / "assets" / "badges" / filename
+    if not image_path.exists():
+        return ""
+    mime = "image/png" if image_path.suffix.casefold() == ".png" else "image/jpeg"
+    encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def _split_badge_values(raw: object) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, (list, tuple, set)):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    text = str(raw).strip()
+    if not text or text.casefold() in {"nan", "none", "0"}:
+        return []
+    separator = ";" if ";" in text else ","
+    return [item.strip() for item in text.split(separator) if item.strip()]
+
+
+def extract_badge_records(person: Mapping | pd.Series) -> list[dict[str, str]]:
+    """Restituisce badge risolti con etichetta, descrizione e immagine."""
+    catalog = _badge_catalog()
+    ids = _split_badge_values(person.get("badge_ids") if hasattr(person, "get") else None)
+    labels = extract_badges(person)
+    records: list[dict[str, str]] = []
+
+    for index, badge_id in enumerate(ids):
+        meta = catalog.get(badge_id, {})
+        label = str(meta.get("label") or (labels[index] if index < len(labels) else badge_id))
+        records.append({
+            "id": badge_id,
+            "label": label,
+            "description": str(meta.get("description") or label),
+            "image_uri": _badge_image_uri(str(meta.get("image") or "")),
+        })
+
+    assigned_labels = {record["label"].casefold() for record in records}
+    for label in labels:
+        if label.casefold() in assigned_labels:
+            continue
+        matched_id = next((
+            badge_id for badge_id, meta in catalog.items()
+            if str(meta.get("label", "")).casefold() == label.casefold()
+        ), "")
+        meta = catalog.get(matched_id, {})
+        records.append({
+            "id": matched_id or re.sub(r"[^a-z0-9]+", "_", label.casefold()).strip("_"),
+            "label": label,
+            "description": str(meta.get("description") or label),
+            "image_uri": _badge_image_uri(str(meta.get("image") or "")),
+        })
+    return records
+
+
+def _normalise_badge_records(badges: Sequence[object] | None) -> list[dict[str, str]]:
+    catalog = _badge_catalog()
+    records: list[dict[str, str]] = []
+    for item in list(badges or []):
+        if isinstance(item, Mapping):
+            record = dict(item)
+            badge_id = str(record.get("id") or "")
+            meta = catalog.get(badge_id, {})
+            label = str(record.get("label") or meta.get("label") or badge_id)
+            records.append({
+                "id": badge_id,
+                "label": label,
+                "description": str(record.get("description") or meta.get("description") or label),
+                "image_uri": str(record.get("image_uri") or _badge_image_uri(str(meta.get("image") or ""))),
+            })
+            continue
+        label = str(item).strip()
+        if not label:
+            continue
+        badge_id = next((
+            key for key, meta in catalog.items()
+            if key == label or str(meta.get("label", "")).casefold() == label.casefold()
+        ), "")
+        meta = catalog.get(badge_id, {})
+        records.append({
+            "id": badge_id or re.sub(r"[^a-z0-9]+", "_", label.casefold()).strip("_"),
+            "label": str(meta.get("label") or label),
+            "description": str(meta.get("description") or label),
+            "image_uri": _badge_image_uri(str(meta.get("image") or "")),
+        })
+    return records
 
 
 def extract_badges(person: Mapping | pd.Series) -> list[str]:
@@ -190,15 +296,21 @@ def cluster_role_card(cluster_id: object, probability: object) -> None:
     )
 
 
-def badge_shelf(badges: Sequence[str] | None = None, compact: bool = False) -> None:
-    badges = list(badges or [])
-    if badges:
-        chips = "".join(
-            f'<span class="dapss-badge-chip">◆ {html.escape(str(badge))}</span>'
-            for badge in badges
-        )
-        content = chips
-        note = f"{len(badges)} badge attivi"
+def badge_shelf(badges: Sequence[object] | None = None, compact: bool = False) -> None:
+    records = _normalise_badge_records(badges)
+    if records:
+        cards: list[str] = []
+        for record in records:
+            image = (
+                f'<img src="{record["image_uri"]}" alt="{html.escape(record["label"])}">'
+                if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
+            )
+            cards.append(
+                f'<div class="dapss-badge-medallion" title="{html.escape(record["description"])}">'
+                f'{image}<span>{html.escape(record["label"])}</span></div>'
+            )
+        content = "".join(cards)
+        note = f"{len(records)} badge attivi"
     else:
         content = '<span class="dapss-badge-empty">Nessun badge attivo</span>'
         note = "Spazio predisposto per badge e credential"
@@ -252,14 +364,24 @@ def professional_card(
     badges: Sequence[str] | None = None,
 ) -> None:
     cluster = str(person.get("cluster_id", "") or "—")
-    badges = list(badges or extract_badges(person))
+    badge_records = (
+        _normalise_badge_records(badges)
+        if badges is not None
+        else extract_badge_records(person)
+    )
     badge_html = ""
-    if badges:
-        badge_html = (
-            '<div class="dapss-roster-badges">'
-            + "".join(f'<span class="dapss-mini-badge">◆ {html.escape(b)}</span>' for b in badges[:3])
-            + "</div>"
-        )
+    if badge_records:
+        badge_items: list[str] = []
+        for record in badge_records[:3]:
+            image = (
+                f'<img src="{record["image_uri"]}" alt="{html.escape(record["label"])}">'
+                if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
+            )
+            badge_items.append(
+                f'<span class="dapss-roster-badge" title="{html.escape(record["description"])}">'
+                f'{image}<span>{html.escape(record["label"])}</span></span>'
+            )
+        badge_html = '<div class="dapss-roster-badges">' + "".join(badge_items) + "</div>"
 
     score_items: list[str] = []
     for dimension, value in transversal_scores.items():

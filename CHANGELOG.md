@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 - 21 luglio 2026
+
+- Attivato il primo badge reale del sistema.
+- Assegnato il badge **Medical Tattoo** a Silvia Masseroli, matricola 8463.
+- Le player card mostrano una miniatura del badge quando presente.
+- La scheda professionista mostra il medaglione grafico e la relativa etichetta.
+- Aggiunto un catalogo badge estendibile in `assets/badges/catalog.json`.
+- Lo snapshot R3 include i campi `badge_ids` e `badge_labels` nella tabella `professionals`.
+- I PDF riportano il nome delle credential attive.
+
 ## 1.2.0 - 21 luglio 2026
 
 - Corretto il rendering delle card HTML in Panoramica, Rosa reparto e Professionista.

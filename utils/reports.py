@@ -302,6 +302,18 @@ def _badge_count(person: pd.Series) -> int:
     return 0
 
 
+def _badge_labels(person: pd.Series) -> list[str]:
+    for key in ("badge_labels", "badges", "badge"):
+        raw = person.get(key)
+        if raw is None:
+            continue
+        text = str(raw).strip()
+        if text and text.casefold() not in {"nan", "none", "0"}:
+            separator = ";" if ";" in text else ","
+            return [item.strip() for item in text.split(separator) if item.strip()]
+    return []
+
+
 def _dimension_competency_table(
     catalog: pd.DataFrame,
     dimension: str,
@@ -363,7 +375,7 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
             _cluster_stars(person.get("cluster_probability")),
             _fmt(person.get("cluster_probability"), 0, "%"),
         ),
-        ("Badge", _fmt(_badge_count(person)), "credential attive"),
+        ("Badge", _fmt(_badge_count(person)), ", ".join(_badge_labels(person)) or "nessuna credential attiva"),
     ], styles, 182 * mm))
     story.append(Spacer(1, 5 * mm))
     story.append(Paragraph(

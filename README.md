@@ -33,6 +33,20 @@ Competenze specifiche attive
 
 Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.
 
+## Badge e credential
+
+I badge sono gestiti tramite:
+
+```text
+assets/badges/catalog.json
+assets/badges/<immagine>.png
+professionals.csv.gz: badge_ids, badge_labels
+```
+
+La prima assegnazione attiva è `Medical Tattoo` per `INF:8463` (Silvia Masseroli).
+Le immagini sono mostrate nelle card della rosa e nel profilo individuale.
+
+
 ## Contratto dati
 
 L'app non legge direttamente i file operativi. Legge uno **snapshot ufficiale** generato dal merge:
