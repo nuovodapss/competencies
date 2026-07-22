@@ -79,6 +79,23 @@ def _read_csv_bytes(data: bytes) -> pd.DataFrame:
 
 
 def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
+    # Normalizza le chiavi testuali condivise tra le tabelle. Gli snapshot
+    # possono essere arricchiti dopo la generazione (es. badge): la
+    # normalizzazione qui evita che differenze solo di maiuscole come
+    # ``inf`` vs ``INF`` rendano vuoti i join e i filtri dell'interfaccia.
+    for table_name in REQUIRED_TABLES:
+        frame = getattr(snapshot, table_name)
+        if "profession_code" in frame.columns:
+            frame["profession_code"] = (
+                frame["profession_code"].astype(str).str.strip().str.upper()
+            )
+        if "structure" in frame.columns:
+            frame["structure"] = frame["structure"].astype(str).str.strip()
+        if "person_key" in frame.columns:
+            frame["person_key"] = frame["person_key"].astype(str).str.strip()
+        if "neighbor_key" in frame.columns:
+            frame["neighbor_key"] = frame["neighbor_key"].astype(str).str.strip()
+
     numeric_columns = {
         "professionals": [
             "total_score",
@@ -146,6 +163,19 @@ def _validate_snapshot(snapshot: SnapshotData) -> None:
         raise ValueError(f"Tabella professionals incompleta: {sorted(missing)}")
     if snapshot.professionals["person_key"].duplicated().any():
         raise ValueError("Lo snapshot contiene person_key duplicate.")
+
+    professional_codes = set(snapshot.professionals["profession_code"].dropna().astype(str))
+    for table_name in REQUIRED_TABLES - {"professionals"}:
+        frame = getattr(snapshot, table_name)
+        if "profession_code" not in frame.columns or frame.empty:
+            continue
+        table_codes = set(frame["profession_code"].dropna().astype(str))
+        unexpected = table_codes - professional_codes
+        if unexpected:
+            raise ValueError(
+                f"Tabella {table_name}: codici professione non presenti nei professionisti: "
+                f"{sorted(unexpected)}"
+            )
 
 
 def load_snapshot_directory(path: str | Path) -> SnapshotData:

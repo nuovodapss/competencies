@@ -191,7 +191,48 @@ def _transversal_dimensions(snapshot: SnapshotData, profession_code: str) -> lis
 
 
 def _person_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
-    return snapshot.professionals[snapshot.professionals["person_key"].eq(person_key)].iloc[0]
+    matches = snapshot.professionals[snapshot.professionals["person_key"].eq(person_key)]
+    if matches.empty:
+        raise KeyError(f"Professionista non trovato nello snapshot: {person_key}")
+    return matches.iloc[0]
+
+
+def _department_stats_row(
+    snapshot: SnapshotData,
+    profession_code: str,
+    structure: str,
+    roster: pd.DataFrame,
+) -> pd.Series:
+    """Restituisce le statistiche del reparto senza assumere che la riga esista.
+
+    La tabella ``department_stats`` è un derivato dello snapshot. Se manca una
+    riga o una chiave è stata normalizzata diversamente, la vista non deve
+    interrompersi: le metriche essenziali vengono ricostruite dal roster.
+    """
+    matches = snapshot.department_stats[
+        snapshot.department_stats["profession_code"].eq(profession_code)
+        & snapshot.department_stats["structure"].eq(structure)
+    ]
+    if not matches.empty:
+        return matches.iloc[0]
+
+    valid_mask = roster.get("valid_dimensions", pd.Series(0, index=roster.index)).fillna(0).gt(0)
+    clusters = roster.get("cluster_id", pd.Series(dtype=object)).dropna().astype(str)
+    prevalent_cluster = clusters.mode().iloc[0] if not clusters.empty else "—"
+    area_values = roster.get("area_label", pd.Series(dtype=object)).dropna().astype(str)
+    area_label = area_values.iloc[0] if not area_values.empty else ""
+    completeness = pd.to_numeric(
+        roster.get("completeness", pd.Series(dtype=float)), errors="coerce"
+    ).mean()
+    return pd.Series({
+        "profession_code": profession_code,
+        "area_label": area_label,
+        "structure": structure,
+        "n_total": len(roster),
+        "n_valid": int(valid_mask.sum()),
+        "completeness": completeness,
+        "prevalent_cluster": prevalent_cluster,
+    })
 
 
 def _catalog_dimension_order(snapshot: SnapshotData, profession_code: str) -> list[str]:
@@ -383,10 +424,9 @@ def render_department(snapshot: SnapshotData, profession_code: str, selected_str
         snapshot.professionals["profession_code"].eq(profession_code)
         & snapshot.professionals["structure"].eq(selected_structure)
     ].copy()
-    stats = snapshot.department_stats[
-        snapshot.department_stats["profession_code"].eq(profession_code)
-        & snapshot.department_stats["structure"].eq(selected_structure)
-    ].iloc[0]
+    stats = _department_stats_row(
+        snapshot, profession_code, selected_structure, roster
+    )
 
     active_dims = _active_dimensions(snapshot, profession_code, selected_structure)
     trans_dims = _transversal_dimensions(snapshot, profession_code)

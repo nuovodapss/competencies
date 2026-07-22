@@ -329,7 +329,7 @@ def compute_profession_tables(
     professionals = pd.DataFrame({
         "person_key": raw_profession["person_key"],
         "person_id": raw_profession["ID"],
-        "profession_code": raw_profession["profession_code"],
+        "profession_code": raw_profession["profession_code"].astype(str).str.strip().str.upper(),
         "profession_label": raw_profession["profession_label"],
         "name": raw_profession["Nome"],
         "surname": raw_profession["Cognome"],

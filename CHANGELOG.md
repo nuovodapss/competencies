@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+- Corretto il crash `IndexError` nella vista **Rosa reparto**.
+- Normalizzati i codici professione tra tutte le tabelle dello snapshot (`inf` → `INF`).
+- Aggiunto un fallback sicuro che ricostruisce le statistiche essenziali del reparto se la riga derivata è assente.
+- Rafforzata la validazione incrociata delle chiavi professione.
+
 ## 1.3.0 - 21 luglio 2026
 
 - Attivato il primo badge reale del sistema.

@@ -1,10 +1,31 @@
-TEST APPLICATIVO COMPETENZE DAPSS v1.3.0
+TEST APPLICATIVO COMPETENZE DAPSS v1.3.1
 
-- Persona verificata: Silvia Masseroli, matricola 8463, person_key INF:8463
-- Badge assegnato: Medical Tattoo
-- Asset badge presente e leggibile
-- Campi snapshot badge_ids e badge_labels presenti
-- Rendering card rosa predisposto con miniatura badge
-- Rendering profilo predisposto con medaglione badge
-- Snapshot validato con schema DAPSS_SNAPSHOT_V1
-- Nessuna modifica ai punteggi, similarità o clustering
+ERRORE SEGNALATO
+- Vista: Rosa reparto
+- Struttura: Medicina D'Urgenza
+- Eccezione: IndexError: single positional indexer is out-of-bounds
+
+CAUSA IDENTIFICATA
+- professionals.profession_code conteneva "inf" minuscolo.
+- department_stats.profession_code conteneva "INF" maiuscolo.
+- Il filtro non trovava la riga del reparto e il successivo .iloc[0] generava l'errore.
+
+CORREZIONI
+- Normalizzazione automatica di profession_code in maiuscolo in tutte le tabelle dello snapshot.
+- Snapshot R3.1 corretto con codici professione coerenti.
+- Fallback sicuro delle statistiche reparto: la vista non va in crash se la riga derivata manca.
+- Validazione incrociata dei codici professione tra le tabelle.
+- Generatore snapshot aggiornato per scrivere profession_code sempre in maiuscolo.
+
+TEST ESEGUITI
+- Compilazione Python completa: superata.
+- Caricamento snapshot da directory: superato.
+- Caricamento snapshot ZIP R3.1: superato.
+- Codice professione unico in tutte le tabelle: INF.
+- Copertura department_stats: 98/98 strutture presenti nei professionisti.
+- Medicina D'Urgenza: 14 professionisti, 11 profili validi, riga statistiche presente.
+- Badge Medical Tattoo: Silvia Masseroli, INF:8463, presente.
+- Duplicati person_key: assenti.
+
+ESITO
+PASS
