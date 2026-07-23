@@ -1,0 +1,27 @@
+TEST APPLICATIVO COMPETENZE DAPSS — VERSIONE 1.4.0
+
+Snapshot: DAPSS-INF-2026-07-01-R4
+Stato: VALIDATED
+Professionisti: 980
+Strutture: 99
+Competenze: 185
+Similarità: 6.540 righe
+Cluster: 5
+
+CONTROLLI MAPPATURA SUPERATI
+- Infermieri di Famiglia e Comunità: 3 dimensioni specifiche, 12 competenze applicabili per persona.
+- COT: 3 dimensioni specifiche, 12 competenze applicabili per persona.
+- Cardiologia e Cardiologia POOP: 4 dimensioni specifiche, 19 competenze applicabili.
+- Terapia Intensiva POC e POOP: 5 dimensioni specifiche, 22 competenze applicabili.
+- Pronto Soccorso e Pronto Soccorso POOP: 3 dimensioni specifiche, 13 competenze applicabili.
+- Pediatria e Pediatria POOP: 2 dimensioni specifiche, 14 competenze applicabili.
+- Nefrologia Ambulatorio Peritoneale: 3 dimensioni specifiche, 13 competenze applicabili.
+- Degenze Area Donna: 3 dimensioni oncologiche presenti nel catalogo, 12 competenze applicabili.
+- SPDC POOP: 7 dimensioni specifiche, 22 competenze applicabili.
+- Emodinamica: 6 professionisti, 5 dimensioni specifiche, 15 competenze applicabili.
+- Medicina dello Sport: nessuna competenza specifica.
+- UONPIA Ambulatori POC: nessuna competenza specifica, in applicazione della regola ambulatori.
+
+LIMITI DOCUMENTATI
+- Genomica e medicina personalizzata non è presente nel catalogo Competenze Selezionate.
+- Breast Unit non è una struttura autonoma dell'anagrafica; è associata a Degenze Area Donna.

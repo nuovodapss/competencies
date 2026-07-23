@@ -53,3 +53,11 @@
 - Report PDF nativi per tutte le cinque viste.
 - Catalogo e applicabilità letti dallo snapshot e dalla mappa per `Dimensione`.
 - Architettura predisposta per più professioni.
+
+## 1.4.0
+- Governance riallineata sui nomi esatti delle strutture nello snapshot.
+- IFeC e COT mappati come strutture distinte.
+- Terapia Intensiva POC/POOP, Pronto Soccorso POC/POOP, Cardiologia POC/POOP, Pediatria POC/POOP e SPDC POOP riallineati.
+- Emodinamica separata da Cardiologia usando le matricole del reparto 0173.
+- Applicabilità per Dimensione aggiornata; le celle NA delle dimensioni attivate sono rese valutabili.
+- Medicina dello Sport e ambulatori generalisti lasciati senza specifiche.

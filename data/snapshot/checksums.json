@@ -1,0 +1,13 @@
+{
+  "applicability.csv.gz": "45fc1d191686eb3df5a723a914f3bdd79e3b9d2400fdccf5bd523901148c842f",
+  "catalog.csv.gz": "2ab13f7a55b56db58c5abb00845034a685efb959d9b3f78869741cb3972a0c6a",
+  "cluster_assignments.csv.gz": "95dd12bc3f653103721b7861232ba5f3c4464445abd7d4f89a528fa12f97e5c3",
+  "cluster_profiles.csv.gz": "68657d20b464b6e33d9dfbfaa6101a55d0eb386f554e9008d8c51e87322e3801",
+  "competency_values.csv.gz": "c7d626618392054ee77c4db9a31f070f08b91c702ab48fbbcd68150ebc881b8b",
+  "department_stats.csv.gz": "fd9afc20113a456e52818d217fd5b48477a8db9a99aab0d22a425f3d9b4c4a17",
+  "dimension_scores.csv.gz": "3a5d4d508592ab8dc56d6e8d884304ffed017ab25050f3ec6cbe009bf80a161a",
+  "manifest.json": "097adf118d020d674f94598233d9babedebdd325b2bf6e80642f832b5b4fd3f8",
+  "professionals.csv.gz": "844429efc700262277946c21d07cafaea34bc0cf82a1ffa94e4c9ed805c41679",
+  "similarity.csv.gz": "5c9f9dcf3451ff510968c9a74e9ab52306c6de94d10ba6587d31ad68cf634571",
+  "structure_mapping.csv.gz": "9f979218b10e254a55e70abfdb855d612a9a30ac5a47156054892fe1ff6a2800"
+}
