@@ -1,0 +1,18 @@
+APPLICATIVO COMPETENZE DAPSS v1.6.1 - TEST REPORT
+
+Esito: PASS
+
+Controlli eseguiti:
+- compilazione Python di app.py, utils/ui.py e utils/reports.py;
+- caricamento e validazione SNAP-DAPSS-2026-07-23-R05;
+- 941 professionisti, 8 certificazioni, 91 competenze certificate;
+- generazione PDF A4 landscape per Gold, Silver e badge senza varianti;
+- verifica testuale: assenza intestazione superiore e nota IFO;
+- verifica visuale dei PDF renderizzati;
+- cornice verde fissa;
+- logo istituzionale ridotto;
+- pagina Certificazioni con dettaglio singolo e ZIP preparato su richiesta.
+
+Nota ambiente di collaudo:
+Streamlit non era installato nel runtime di packaging; sono stati completati i test statici,
+la validazione dello snapshot e i test nativi dei generatori PDF.

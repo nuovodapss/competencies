@@ -1,6 +1,6 @@
 # Applicativo Competenze DAPSS - Cockpit Direzione
 
-Applicazione Streamlit **v1.6.0** per la consultazione direzionale delle competenze professionali DAPSS, con impostazione visuale ispirata a Football Manager.
+Applicazione Streamlit **v1.6.1** per la consultazione direzionale delle competenze professionali DAPSS, con impostazione visuale ispirata a Football Manager.
 
 ## Viste
 
@@ -24,16 +24,16 @@ Per le competenze collegate a una certificazione attiva:
 - il livello è derivato esclusivamente dalla certificazione nello snapshot;
 - la pagina personale mostra la fonte `Certificazione` e la valutazione IFO come `Esclusa`.
 
-Regole di conversione:
+Etichette pubbliche della certificazione:
 
 ```text
-BRONZO  -> Livello 3 · C - Competente
-ARGENTO -> Livello 4 · A - Autonomo
-ORO     -> Livello 5 · E - Esperto
-NESSUNO -> Livello 5 · E - Esperto
+BRONZO  -> Bronze
+ARGENTO -> Silver
+ORO     -> Gold
+NESSUNO -> Gold
 ```
 
-`NESSUNO` indica un badge privo di varianti di livello, non l'assenza della certificazione.
+La corrispondenza tecnica con i livelli di competenza resta nello snapshot e nella Governance. `NESSUNO` indica un badge privo di varianti, non l'assenza della certificazione.
 
 Le competenze di **Cure palliative** non producono ancora livelli certificati, perché il relativo set non è stato definito.
 
@@ -41,25 +41,22 @@ Le competenze di **Cure palliative** non producono ancora livelli certificati, p
 
 La sezione, posizionata prima di Cluster, permette di:
 
-- filtrare per certificazione, livello, struttura e professionista;
-- vedere badge, livello, data e numero di competenze attribuite;
+- filtrare per certificazione, fascia, struttura e professionista;
+- vedere badge, fascia, data e numero di competenze attribuite;
 - aprire direttamente il profilo personale;
 - scaricare il certificato PDF della singola assegnazione;
-- scaricare in ZIP tutti i certificati corrispondenti ai filtri.
+- preparare e scaricare in ZIP i certificati corrispondenti ai filtri.
 
-Il bordo e il testo delle card seguono il livello: oro, argento o bronzo. I badge senza livelli sono visualizzati con stile oro perché attribuiscono il livello 5/E.
+Le card hanno sempre cornice verde istituzionale. La sola etichetta della fascia usa il richiamo cromatico Gold, Silver o Bronze.
 
 ## Certificati PDF
 
 Ogni certificato è un PDF nativo **A4 orizzontale** e include:
 
-- intestazione ASST di Cremona;
-- Direzione Aziendale delle Professioni Sanitarie e Socio-Sanitarie;
 - nome del professionista, professione e struttura;
-- badge e livello certificato;
+- badge e fascia Gold, Silver o Bronze;
 - data di conseguimento;
-- numero di competenze collegate;
-- logo istituzionale;
+- logo istituzionale in formato ridotto;
 - spazio firma `Il Direttore DAPSS`;
 - data di stampa generata al momento dell'export.
 
@@ -166,3 +163,8 @@ La Direzione può anche caricare manualmente lo ZIP dal controllo `Snapshot` nel
 ## Versione Streamlit
 
 Richiede Streamlit 1.59 o successivo della serie 1.x.
+
+
+## Certificazioni v1.6.1
+
+La pagina mostra una sola certificazione alla volta, usa le etichette Gold, Silver e Bronze e genera gli archivi ZIP soltanto su richiesta. I certificati hanno cornice verde istituzionale e layout A4 orizzontale semplificato.

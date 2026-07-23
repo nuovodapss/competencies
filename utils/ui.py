@@ -335,13 +335,13 @@ def certification_level_class(level: object, certified_code: object = "") -> str
 
 
 def certified_level_text(record: Mapping | dict) -> str:
-    number = str(record.get("certified_level_number") or "").strip()
-    code = str(record.get("certified_level_code") or "").strip()
-    label = str(record.get("certified_level_label") or "").strip()
-    if number or code or label:
-        return f"Livello {number} · {code} - {label}".strip()
-    level = str(record.get("level") or "").strip()
-    return level if level and level != "NESSUNO" else "Livello 5 · E - Esperto"
+    """Etichetta pubblica della certificazione: Gold, Silver o Bronze."""
+    level = str(record.get("level") or record.get("badge_level") or "").strip().upper()
+    if level == "ARGENTO":
+        return "Silver"
+    if level == "BRONZO":
+        return "Bronze"
+    return "Gold"
 
 
 def _format_badge_date(value: object) -> str:

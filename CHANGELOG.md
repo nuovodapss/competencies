@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.1
+
+- certificato A4 alleggerito e ricentrato;
+- cornice istituzionale verde per tutte le certificazioni;
+- etichette pubbliche Gold, Silver e Bronze;
+- logo ASST ridotto;
+- rimossi testo IFO e registro certificazioni;
+- pagina Certificazioni ottimizzata: un solo dettaglio alla volta e ZIP generato su richiesta.
+
 ## 1.6.0 - 23 luglio 2026
 
 - Nuova vista **Certificazioni** prima della vista Cluster.

@@ -332,7 +332,7 @@ def _badge_labels(person: pd.Series) -> list[str]:
         label = str(record.get("label") or record.get("id") or "Badge")
         level = str(record.get("level") or "").strip()
         date = str(record.get("assigned_date") or "").strip()
-        details = [value for value in (level if level != "NESSUNO" else "", date) if value]
+        details = [value for value in (_certification_tier_label(level), date) if value]
         result.append(label + (f" ({' · '.join(details)})" if details else ""))
     return result
 
@@ -357,10 +357,10 @@ def _badge_table(person: pd.Series, styles: dict) -> Table | None:
         rows.append([
             image_flowable,
             Paragraph(label, styles["body"]),
-            Paragraph(level if level and level != "NESSUNO" else "—", styles["center"]),
+            Paragraph(_certification_tier_label(level), styles["center"]),
             Paragraph(date or "—", styles["center"]),
         ])
-    table = Table([["", "Badge", "Livello", "Assegnazione"], *rows], colWidths=[24 * mm, 92 * mm, 28 * mm, 36 * mm])
+    table = Table([["", "Badge", "Fascia", "Assegnazione"], *rows], colWidths=[24 * mm, 92 * mm, 28 * mm, 36 * mm])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), GREEN),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -410,6 +410,15 @@ def _format_certification_date(value: object) -> str:
         year, month = text.split("-", 1)
         return f"{months.get(month, month)} {year}"
     return text or "—"
+
+
+def _certification_tier_label(level: object) -> str:
+    level_text = str(level or "").strip().upper()
+    if level_text == "ARGENTO":
+        return "Silver"
+    if level_text == "BRONZO":
+        return "Bronze"
+    return "Gold"
 
 
 def _certification_color(level: object, certified_code: object = ""):
@@ -471,16 +480,15 @@ def certification_pdf(snapshot: SnapshotData, badge_key: str) -> bytes:
     badge_id = str(assignment.get("badge_id", ""))
     meta = _badge_meta(snapshot, badge_id)
     badge_name = str(meta.get("name") or badge_id)
-    person_name = str(assignment.get("full_name") or f"{assignment.get('name', '')} {assignment.get('surname', '')}").strip()
+    person_name = str(
+        assignment.get("full_name")
+        or f"{assignment.get('name', '')} {assignment.get('surname', '')}"
+    ).strip()
     profession = str(assignment.get("profession_label") or assignment.get("profession_code") or "")
     structure = str(assignment.get("structure") or "")
-    level = str(assignment.get("level") or "").upper()
-    level_number = str(assignment.get("certified_level_number") or "")
-    level_code = str(assignment.get("certified_level_code") or "")
-    level_label = str(assignment.get("certified_level_label") or "")
-    competency_count = int(float(assignment.get("certified_competency_count") or 0))
     assigned_date = _format_certification_date(assignment.get("assigned_date"))
-    accent = _certification_color(level, level_code)
+    tier = _certification_tier_label(assignment.get("level"))
+    tier_color = _certification_color(assignment.get("level"), assignment.get("certified_level_code"))
 
     buffer = io.BytesIO()
     page_width, page_height = landscape(A4)
@@ -488,48 +496,48 @@ def certification_pdf(snapshot: SnapshotData, badge_key: str) -> bytes:
     canvas.setTitle(f"Certificazione {badge_name} - {person_name}")
     canvas.setAuthor("ASST di Cremona - DAPSS")
 
-    # Cornice e intestazione
     canvas.setFillColor(colors.white)
     canvas.rect(0, 0, page_width, page_height, fill=1, stroke=0)
-    canvas.setStrokeColor(accent)
-    canvas.setLineWidth(3)
-    canvas.roundRect(12 * mm, 12 * mm, page_width - 24 * mm, page_height - 24 * mm, 8 * mm, fill=0, stroke=1)
-    canvas.setStrokeColor(GREEN_LIGHT)
-    canvas.setLineWidth(1)
-    canvas.roundRect(16 * mm, 16 * mm, page_width - 32 * mm, page_height - 32 * mm, 6 * mm, fill=0, stroke=1)
 
-    canvas.setFillColor(GREEN)
-    canvas.setFont("Helvetica-Bold", 15)
-    canvas.drawString(24 * mm, page_height - 29 * mm, "ASST di Cremona")
-    canvas.setFont("Helvetica", 10)
-    canvas.drawString(
-        24 * mm,
-        page_height - 36 * mm,
-        "Direzione Aziendale delle Professioni Sanitarie e Socio-Sanitarie",
+    # Cornice istituzionale, identica per tutte le certificazioni.
+    canvas.setStrokeColor(GREEN)
+    canvas.setLineWidth(2.4)
+    canvas.roundRect(
+        12 * mm, 12 * mm, page_width - 24 * mm, page_height - 24 * mm,
+        8 * mm, fill=0, stroke=1,
+    )
+    canvas.setStrokeColor(GREEN_LIGHT)
+    canvas.setLineWidth(0.9)
+    canvas.roundRect(
+        16 * mm, 16 * mm, page_width - 32 * mm, page_height - 32 * mm,
+        6 * mm, fill=0, stroke=1,
     )
 
-    canvas.setFillColor(accent)
+    # Titolo e anagrafica centrati.
+    canvas.setFillColor(GREEN)
     canvas.setFont("Helvetica-Bold", 25)
-    canvas.drawCentredString(page_width / 2, 151 * mm, "CERTIFICAZIONE DI COMPETENZA")
+    canvas.drawCentredString(page_width / 2, 172 * mm, "CERTIFICAZIONE DI COMPETENZA")
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 11)
-    canvas.drawCentredString(page_width / 2, 141 * mm, "Si certifica che")
+    canvas.drawCentredString(page_width / 2, 160 * mm, "Si certifica che")
 
     canvas.setFillColor(TEXT)
-    canvas.setFont("Helvetica-Bold", 27)
-    canvas.drawCentredString(page_width / 2, 126 * mm, person_name.upper())
-    canvas.setFont("Helvetica", 10.5)
+    canvas.setFont("Helvetica-Bold", 28)
+    canvas.drawCentredString(page_width / 2, 145 * mm, person_name.upper())
     canvas.setFillColor(MUTED)
+    canvas.setFont("Helvetica", 10.5)
     canvas.drawCentredString(
         page_width / 2,
-        116 * mm,
+        134 * mm,
         f"Professione: {profession}   |   Struttura: {structure}",
     )
 
-    # Badge a sinistra
+    # Blocco centrale bilanciato: badge a sinistra, certificazione a destra.
     image_file = str(assignment.get("image_file") or "")
     image_payload = snapshot.badge_assets.get(image_file, b"")
-    badge_x, badge_y, badge_size = 43 * mm, 54 * mm, 60 * mm
+    badge_size = 59 * mm
+    badge_x = 55 * mm
+    badge_y = 55 * mm
     if image_payload:
         canvas.drawImage(
             ImageReader(io.BytesIO(image_payload)),
@@ -542,56 +550,55 @@ def certification_pdf(snapshot: SnapshotData, badge_key: str) -> bytes:
             anchor="c",
         )
 
-    # Dati certificazione a destra
-    info_x = 130 * mm
-    canvas.setFillColor(accent)
+    info_center = 202 * mm
+    canvas.setFillColor(GREEN)
     canvas.setFont("Helvetica-Bold", 22)
-    canvas.drawString(info_x, 101 * mm, badge_name.upper())
-    canvas.setStrokeColor(accent)
-    canvas.setLineWidth(1.2)
-    canvas.line(info_x, 96 * mm, page_width - 32 * mm, 96 * mm)
-    canvas.setFillColor(TEXT)
-    canvas.setFont("Helvetica-Bold", 16)
-    canvas.drawString(
-        info_x,
-        84 * mm,
-        f"Livello certificato: {level_number} · {level_code} - {level_label}",
-    )
-    canvas.setFont("Helvetica", 11.5)
-    canvas.drawString(info_x, 72 * mm, f"Conseguita: {assigned_date}")
-    canvas.drawString(info_x, 62 * mm, f"Competenze certificate: {competency_count}")
-    canvas.setFillColor(MUTED)
-    canvas.setFont("Helvetica-Oblique", 7.8)
-    note = "Le competenze collegate sono attribuite esclusivamente dalla certificazione e non sono oggetto di valutazione IFO."
-    canvas.drawString(info_x, 51 * mm, note)
+    canvas.drawCentredString(info_center, 105 * mm, badge_name.upper())
+    canvas.setStrokeColor(GREEN)
+    canvas.setLineWidth(1.1)
+    canvas.line(145 * mm, 98 * mm, 259 * mm, 98 * mm)
 
-    # Logo in basso
-    logo_name = str(snapshot.manifest.get("certificates", {}).get("logo_asset", "ASST_CREMONA_SISTEMA_SOCIO_SANITARIO.png"))
+    canvas.setFillColor(tier_color)
+    canvas.setFont("Helvetica-Bold", 19)
+    canvas.drawCentredString(info_center, 84 * mm, tier.upper())
+    canvas.setFillColor(TEXT)
+    canvas.setFont("Helvetica", 12)
+    canvas.drawCentredString(info_center, 70 * mm, f"Conseguita: {assigned_date}")
+
+    # Logo istituzionale ridotto a un quarto della dimensione precedente.
+    logo_name = str(
+        snapshot.manifest.get("certificates", {}).get(
+            "logo_asset", "ASST_CREMONA_SISTEMA_SOCIO_SANITARIO.png"
+        )
+    )
     logo_payload = snapshot.brand_assets.get(logo_name, b"")
     if logo_payload:
         canvas.drawImage(
             ImageReader(io.BytesIO(logo_payload)),
-            25 * mm,
-            20 * mm,
-            width=70 * mm,
-            height=38 * mm,
+            24 * mm,
+            23 * mm,
+            width=18 * mm,
+            height=10 * mm,
             preserveAspectRatio=True,
             mask="auto",
             anchor="sw",
         )
 
-    # Firma
-    signature_center = page_width - 65 * mm
+    signature_center = page_width - 60 * mm
     canvas.setFillColor(TEXT)
-    canvas.setFont("Helvetica-Bold", 10)
-    canvas.drawCentredString(signature_center, 48 * mm, "Il Direttore DAPSS")
+    canvas.setFont("Helvetica-Bold", 9.5)
+    canvas.drawCentredString(signature_center, 43 * mm, "Il Direttore DAPSS")
     canvas.setStrokeColor(TEXT)
-    canvas.setLineWidth(0.8)
-    canvas.line(signature_center - 30 * mm, 34 * mm, signature_center + 30 * mm, 34 * mm)
+    canvas.setLineWidth(0.7)
+    canvas.line(signature_center - 28 * mm, 31 * mm, signature_center + 28 * mm, 31 * mm)
 
     canvas.setFillColor(MUTED)
-    canvas.setFont("Helvetica", 7.5)
-    canvas.drawCentredString(page_width / 2, 22 * mm, f"Data di stampa: {date.today().strftime('%d/%m/%Y')}")
+    canvas.setFont("Helvetica", 7)
+    canvas.drawCentredString(
+        page_width / 2,
+        20 * mm,
+        f"Data di stampa: {date.today().strftime('%d/%m/%Y')}",
+    )
     canvas.save()
     return buffer.getvalue()
 
@@ -671,7 +678,7 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
                 Paragraph(str(certified_row.get("code", "")), styles["mono"]),
                 Paragraph(str(certified_row.get("competency", "")), styles["small"]),
                 Paragraph(
-                    f"{certified_row.get('certified_level_number', '')} · {certified_row.get('certified_level_code', '')} - {certified_row.get('certified_level_label', '')}",
+                    f"{certified_row.get('certified_level_code', '')} - {certified_row.get('certified_level_label', '')}",
                     styles["center"],
                 ),
                 Paragraph(str(certified_row.get("badge_name", "")), styles["small"]),

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import base64
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -30,6 +32,7 @@ from utils.snapshot import (
 from utils.ui import (
     badge_shelf,
     certification_card,
+    certified_level_text,
     cluster_role_card,
     department_card,
     dimension_score_grid,
@@ -224,25 +227,58 @@ def _personal_active_dimensions(
 
 
 def _certification_records(snapshot: SnapshotData, profession_code: str) -> list[dict]:
+    """Restituisce le sole assegnazioni attive senza scandire l'intera anagrafica.
+
+    Le immagini vengono convertite in data URI soltanto per le poche certificazioni
+    effettivamente assegnate. Questo rende la pagina molto più leggera rispetto al
+    parsing del JSON badge di tutti i professionisti.
+    """
+    assignments = snapshot.badge_assignments
+    if assignments.empty:
+        return []
+
+    selected = assignments[
+        assignments["profession_code"].astype(str).eq(str(profession_code))
+        & assignments.get("status", pd.Series("ATTIVO", index=assignments.index))
+        .astype(str).str.strip().str.upper().eq("ATTIVO")
+    ].copy()
+    if selected.empty:
+        return []
+
+    catalog = {
+        str(row.get("badge_id") or ""): row
+        for _, row in snapshot.badge_catalog.iterrows()
+    }
     records: list[dict] = []
-    people = snapshot.professionals[
-        snapshot.professionals["profession_code"].eq(profession_code)
-    ]
-    for _, person in people.iterrows():
-        for record in extract_badge_records(person):
-            item = dict(record)
-            item.update({
-                "person_key": str(person.get("person_key") or ""),
-                "person_id": str(person.get("person_id") or ""),
-                "full_name": str(person.get("full_name") or ""),
-                "name": str(person.get("name") or ""),
-                "surname": str(person.get("surname") or ""),
-                "profession_code": str(person.get("profession_code") or ""),
-                "profession_label": str(person.get("profession_label") or ""),
-                "structure": str(person.get("structure") or ""),
-                "area_label": str(person.get("area_label") or ""),
-            })
-            records.append(item)
+    for _, assignment in selected.iterrows():
+        badge_id = str(assignment.get("badge_id") or "")
+        meta = catalog.get(badge_id, pd.Series(dtype=object))
+        image_file = str(assignment.get("image_file") or "")
+        image_uri = ""
+        records.append({
+            "id": badge_id,
+            "badge_key": str(assignment.get("badge_key") or ""),
+            "person_key": str(assignment.get("person_key") or ""),
+            "person_id": str(assignment.get("person_id") or ""),
+            "full_name": str(assignment.get("full_name") or ""),
+            "name": str(assignment.get("name") or ""),
+            "surname": str(assignment.get("surname") or ""),
+            "profession_code": str(assignment.get("profession_code") or ""),
+            "profession_label": str(assignment.get("profession_label") or ""),
+            "structure": str(assignment.get("structure") or ""),
+            "area_label": str(assignment.get("area_label") or ""),
+            "label": str(meta.get("name") or badge_id),
+            "description": str(meta.get("description") or meta.get("name") or badge_id),
+            "level": str(assignment.get("level") or ""),
+            "assigned_date": str(assignment.get("assigned_date") or ""),
+            "image_file": image_file,
+            "image_uri": image_uri,
+            "certified_level_number": str(assignment.get("certified_level_number") or ""),
+            "certified_level_code": str(assignment.get("certified_level_code") or ""),
+            "certified_level_label": str(assignment.get("certified_level_label") or ""),
+            "certified_competency_count": str(assignment.get("certified_competency_count") or ""),
+            "mapping_status": str(assignment.get("mapping_status") or ""),
+        })
     return records
 
 
@@ -639,21 +675,16 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
     certified = _certified_competencies_for_person(snapshot, person_key)
     if not certified.empty:
         st.markdown("### Competenze certificate")
-        insight(
-            "Queste competenze sono attribuite esclusivamente dalla certificazione. "
-            "L’IFO non può valutarle né modificarne il livello."
-        )
         certified_table = certified[[
             "code", "competency", "dimension", "certified_level_number",
             "certified_level_code", "certified_level_label", "badge_name",
             "assigned_date", "ifo_evaluation",
         ]].copy()
-        certified_table["Livello certificato"] = (
-            "Livello " + certified_table["certified_level_number"].astype(str)
-            + " · " + certified_table["certified_level_code"].astype(str)
+        certified_table["Fascia"] = certified.apply(certified_level_text, axis=1)
+        certified_table["Livello competenza"] = (
+            certified_table["certified_level_code"].astype(str)
             + " - " + certified_table["certified_level_label"].astype(str)
         )
-        certified_table["Valutazione IFO"] = "Esclusa"
         certified_table = certified_table.rename(columns={
             "code": "Codice",
             "competency": "Competenza",
@@ -661,8 +692,8 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
             "badge_name": "Certificazione",
             "assigned_date": "Conseguita",
         })[[
-            "Codice", "Competenza", "Dimensione", "Livello certificato",
-            "Certificazione", "Conseguita", "Valutazione IFO",
+            "Codice", "Competenza", "Dimensione", "Fascia",
+            "Livello competenza", "Certificazione", "Conseguita",
         ]]
         st.dataframe(
             certified_table,
@@ -788,59 +819,52 @@ def render_similarity(snapshot: SnapshotData, profession_code: str, person_key: 
 def render_certifications(snapshot: SnapshotData, profession_code: str) -> None:
     records = _certification_records(snapshot, profession_code)
     st.markdown("## Certificazioni")
-    st.caption("Riepilogo delle certificazioni attive e delle competenze attribuite automaticamente.")
+    st.caption("Certificazioni attive registrate nello snapshot.")
     if not records:
         st.info("Nessuna certificazione attiva per la professione selezionata.")
         return
 
     frame = pd.DataFrame(records)
-    frame["display_level"] = (
-        "Livello " + frame["certified_level_number"].astype(str)
-        + " · " + frame["certified_level_code"].astype(str)
-        + " - " + frame["certified_level_label"].astype(str)
+    frame["display_level"] = frame.apply(certified_level_text, axis=1)
+    frame = frame.sort_values(["full_name", "label", "display_level"]).reset_index(drop=True)
+
+    st.caption(
+        f"{len(frame)} certificazioni · "
+        f"{frame['person_key'].nunique()} professionisti · "
+        f"{frame['id'].nunique()} tipologie"
     )
 
-    k1, k2, k3, k4 = st.columns(4)
-    with k1:
-        kpi_card("Certificazioni attive", fmt_score(len(frame), 0), "assegnazioni")
-    with k2:
-        kpi_card("Professionisti certificati", fmt_score(frame["person_key"].nunique(), 0), "persone")
-    with k3:
-        kpi_card("Tipologie", fmt_score(frame["id"].nunique(), 0), "badge distinti")
-    with k4:
-        total_competencies = pd.to_numeric(frame["certified_competency_count"], errors="coerce").fillna(0).sum()
-        kpi_card("Competenze attribuite", fmt_score(total_competencies, 0), "righe certificate")
-
-    f1, f2, f3, f4 = st.columns(4)
-    with f1:
-        badge_filter = st.selectbox(
-            "Certificazione",
-            ["Tutte"] + sorted(frame["label"].dropna().astype(str).unique().tolist()),
-            key="cert_badge_filter",
-        )
-    with f2:
-        level_filter = st.selectbox(
-            "Livello",
-            ["Tutti"] + sorted(frame["display_level"].dropna().astype(str).unique().tolist()),
-            key="cert_level_filter",
-        )
-    with f3:
-        structure_filter = st.selectbox(
-            "Struttura certificazioni",
-            ["Tutte"] + sorted(frame["structure"].dropna().astype(str).unique().tolist()),
-            key="cert_structure_filter",
-        )
-    with f4:
-        person_filter = st.selectbox(
-            "Professionista certificato",
-            ["Tutti"] + sorted(frame["full_name"].dropna().astype(str).unique().tolist()),
-            key="cert_person_filter",
-        )
+    with st.expander("Filtri", expanded=False):
+        f1, f2, f3, f4 = st.columns(4)
+        with f1:
+            badge_filter = st.selectbox(
+                "Certificazione",
+                ["Tutte"] + sorted(frame["label"].dropna().astype(str).unique().tolist()),
+                key="cert_badge_filter",
+            )
+        with f2:
+            level_filter = st.selectbox(
+                "Fascia",
+                ["Tutte"] + sorted(frame["display_level"].dropna().astype(str).unique().tolist()),
+                key="cert_level_filter",
+            )
+        with f3:
+            structure_filter = st.selectbox(
+                "Struttura",
+                ["Tutte"] + sorted(frame["structure"].dropna().astype(str).unique().tolist()),
+                key="cert_structure_filter",
+            )
+        with f4:
+            person_filter = st.selectbox(
+                "Professionista",
+                ["Tutti"] + sorted(frame["full_name"].dropna().astype(str).unique().tolist()),
+                key="cert_person_filter",
+            )
 
     filtered = frame.copy()
     if badge_filter != "Tutte":
         filtered = filtered[filtered["label"].eq(badge_filter)]
-    if level_filter != "Tutti":
+    if level_filter != "Tutte":
         filtered = filtered[filtered["display_level"].eq(level_filter)]
     if structure_filter != "Tutte":
         filtered = filtered[filtered["structure"].eq(structure_filter)]
@@ -851,56 +875,71 @@ def render_certifications(snapshot: SnapshotData, profession_code: str) -> None:
         st.warning("Nessuna certificazione corrisponde ai filtri selezionati.")
         return
 
-    bulk_col, note_col = st.columns([1.2, 4.8])
-    with bulk_col:
+    options: dict[str, str] = {}
+    for record in filtered.to_dict("records"):
+        label = (
+            f"{record['full_name']} · {record['label']} · "
+            f"{record['display_level']} · {record['structure']}"
+        )
+        options[label] = str(record["badge_key"])
+
+    selected_label = st.selectbox(
+        "Certificazione da visualizzare",
+        list(options),
+        key="cert_selected_record",
+    )
+    selected_key = options[selected_label]
+    selected_record = filtered[
+        filtered["badge_key"].astype(str).eq(selected_key)
+    ].iloc[0].to_dict()
+    image_file = str(selected_record.get("image_file") or "")
+    image_payload = snapshot.badge_assets.get(image_file, b"")
+    if image_payload:
+        suffix = Path(image_file).suffix.casefold()
+        mime = "image/png" if suffix == ".png" else "image/jpeg"
+        selected_record["image_uri"] = (
+            f"data:{mime};base64,{base64.b64encode(image_payload).decode('ascii')}"
+        )
+
+    certification_card(selected_record)
+    action_pdf, action_profile = st.columns(2)
+    with action_pdf:
         st.download_button(
-            "Scarica certificati filtrati",
-            data=certifications_zip(snapshot, filtered["badge_key"].astype(str).tolist()),
-            file_name="Certificazioni_DAPSS_filtrate.zip",
-            mime="application/zip",
-            type="primary",
+            "Scarica certificato PDF",
+            data=certification_pdf(snapshot, selected_key),
+            file_name=(
+                f"Certificazione_{selected_record['id']}_"
+                f"{selected_record['surname']}_{selected_record['name']}.pdf"
+            ),
+            mime="application/pdf",
+            key=f"cert_pdf_{selected_key}",
             width="stretch",
         )
-    with note_col:
-        insight(
-            "Bronzo attribuisce il livello 3 · C, Argento il livello 4 · A, "
-            "Oro e i badge senza varianti il livello 5 · E. Le competenze non sono valutabili dall’IFO."
-        )
+    with action_profile:
+        if st.button("Apri profilo", key=f"cert_profile_{selected_key}", width="stretch"):
+            _request_view("Professionista", person_key=str(selected_record["person_key"]))
+            st.rerun()
 
-    st.markdown("### Certificazioni assegnate")
-    columns = st.columns(2)
-    for index, record in enumerate(filtered.to_dict("records")):
-        with columns[index % 2]:
-            certification_card(record)
-            action_pdf, action_profile = st.columns(2)
-            with action_pdf:
-                st.download_button(
-                    "PDF certificazione",
-                    data=certification_pdf(snapshot, str(record["badge_key"])),
-                    file_name=f"Certificazione_{record['id']}_{record['surname']}_{record['name']}.pdf",
-                    mime="application/pdf",
-                    key=f"cert_pdf_{record['badge_key']}",
-                    width="stretch",
-                )
-            with action_profile:
-                if st.button(
-                    "Apri profilo",
-                    key=f"cert_profile_{record['badge_key']}",
-                    width="stretch",
-                ):
-                    _request_view("Professionista", person_key=str(record["person_key"]))
-                    st.rerun()
-
-    st.markdown("### Registro certificazioni")
-    register = filtered[[
-        "person_id", "full_name", "profession_label", "structure", "label",
-        "display_level", "assigned_date", "certified_competency_count",
-    ]].copy()
-    register.columns = [
-        "Matricola", "Professionista", "Professione", "Struttura", "Certificazione",
-        "Livello certificato", "Conseguita", "Competenze",
-    ]
-    st.dataframe(register, hide_index=True, width="stretch")
+    with st.expander("Esportazione massiva", expanded=False):
+        st.caption(f"Prepara un archivio ZIP con le {len(filtered)} certificazioni filtrate.")
+        badge_keys = filtered["badge_key"].astype(str).tolist()
+        signature = "|".join(sorted(badge_keys))
+        if st.button("Prepara ZIP", key="prepare_certifications_zip", width="stretch"):
+            with st.spinner("Preparazione certificati…"):
+                st.session_state["certifications_zip_signature"] = signature
+                st.session_state["certifications_zip_payload"] = certifications_zip(snapshot, badge_keys)
+        if (
+            st.session_state.get("certifications_zip_signature") == signature
+            and st.session_state.get("certifications_zip_payload")
+        ):
+            st.download_button(
+                "Scarica ZIP preparato",
+                data=st.session_state["certifications_zip_payload"],
+                file_name="Certificazioni_DAPSS_filtrate.zip",
+                mime="application/zip",
+                key="download_prepared_certifications_zip",
+                width="stretch",
+            )
 
 
 def render_clusters(snapshot: SnapshotData, profession_code: str) -> None:
