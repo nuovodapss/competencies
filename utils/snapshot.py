@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-SUPPORTED_SCHEMAS = {"DAPSS_SNAPSHOT_V1", "DAPSS_SNAPSHOT_V2"}
+SUPPORTED_SCHEMAS = {"DAPSS_SNAPSHOT_V1", "DAPSS_SNAPSHOT_V2", "DAPSS_SNAPSHOT_V3"}
 
 REQUIRED_TABLES = {
     "professionals",
@@ -30,6 +30,8 @@ OPTIONAL_TABLES = {
     "cluster_catalog",
     "badge_catalog",
     "badge_assignments",
+    "badge_competency_map",
+    "certified_competencies",
 }
 
 
@@ -51,7 +53,10 @@ class SnapshotData:
     cluster_catalog: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_catalog: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_assignments: pd.DataFrame = field(default_factory=pd.DataFrame)
+    badge_competency_map: pd.DataFrame = field(default_factory=pd.DataFrame)
+    certified_competencies: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_assets: dict[str, bytes] = field(default_factory=dict)
+    brand_assets: dict[str, bytes] = field(default_factory=dict)
 
     @property
     def snapshot_id(self) -> str:
@@ -123,10 +128,16 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             "valid_dimensions",
             "cluster_probability",
             "badge_count",
+            "certified_competency_count",
         ],
         "similarity": ["rank", "similarity", "shared_dimensions"],
         "cluster_assignments": ["cluster_probability", "embedding_x", "embedding_y"],
         "cluster_profiles": ["score", "profession_score", "cluster_size"],
+        "badge_assignments": [
+            "certified_level_number",
+            "certified_competency_count",
+        ],
+        "certified_competencies": ["certified_level_number"],
         "department_stats": [
             "n_total",
             "n_valid",
@@ -210,12 +221,21 @@ def _enrich_professionals_with_badges(snapshot: SnapshotData) -> SnapshotData:
         asset = snapshot.badge_assets.get(filename, b"")
         record = {
             "id": badge_id,
+            "badge_key": str(assignment.get("badge_key", "")).strip(),
+            "person_key": person_key,
             "label": str(meta.get("name") or badge_id),
             "description": str(meta.get("description") or meta.get("name") or badge_id),
             "level": level,
             "assigned_date": assigned_date,
             "image_file": filename,
             "image_uri": _asset_uri(asset, filename),
+            "certified_level_number": str(assignment.get("certified_level_number", "")).strip(),
+            "certified_level_code": str(assignment.get("certified_level_code", "")).strip(),
+            "certified_level_label": str(assignment.get("certified_level_label", "")).strip(),
+            "certified_competency_count": str(assignment.get("certified_competency_count", "")).strip(),
+            "mapping_status": str(assignment.get("mapping_status", "")).strip(),
+            "structure": str(assignment.get("structure", "")).strip(),
+            "profession_label": str(assignment.get("profession_label", "")).strip(),
         }
         grouped.setdefault(person_key, []).append(record)
 
@@ -268,11 +288,16 @@ def _validate_snapshot(snapshot: SnapshotData) -> None:
                 f"{sorted(unexpected)}"
             )
 
-    if schema_version == "DAPSS_SNAPSHOT_V2" and snapshot.manifest.get("badges"):
+    if schema_version in {"DAPSS_SNAPSHOT_V2", "DAPSS_SNAPSHOT_V3"} and snapshot.manifest.get("badges"):
         if snapshot.badge_catalog.empty:
             raise ValueError("Snapshot V2: tabella badge_catalog mancante o vuota.")
         if snapshot.badge_assignments.empty:
-            raise ValueError("Snapshot V2: tabella badge_assignments mancante o vuota.")
+            raise ValueError("Snapshot V2/V3: tabella badge_assignments mancante o vuota.")
+    if schema_version == "DAPSS_SNAPSHOT_V3":
+        if snapshot.badge_competency_map.empty:
+            raise ValueError("Snapshot V3: tabella badge_competency_map mancante o vuota.")
+        if snapshot.certified_competencies.empty:
+            raise ValueError("Snapshot V3: tabella certified_competencies mancante o vuota.")
 
 
 def _build_snapshot(
@@ -282,6 +307,7 @@ def _build_snapshot(
     source_label: str,
     source_hash: str,
     badge_assets: dict[str, bytes],
+    brand_assets: dict[str, bytes],
 ) -> SnapshotData:
     optional = _empty_optional_frames()
     optional.update({name: frames.get(name, pd.DataFrame()) for name in OPTIONAL_TABLES})
@@ -290,6 +316,7 @@ def _build_snapshot(
         source_label=source_label,
         source_hash=source_hash,
         badge_assets=badge_assets,
+        brand_assets=brand_assets,
         **{name: frames[name] for name in REQUIRED_TABLES},
         **optional,
     )
@@ -334,12 +361,22 @@ def load_snapshot_directory(path: str | Path) -> SnapshotData:
                 badge_assets[image_path.name] = payload
                 digest.update(payload)
 
+    brand_assets: dict[str, bytes] = {}
+    brand_dir = root / "brand_assets"
+    if brand_dir.exists():
+        for image_path in brand_dir.iterdir():
+            if image_path.is_file():
+                payload = image_path.read_bytes()
+                brand_assets[image_path.name] = payload
+                digest.update(payload)
+
     return _build_snapshot(
         manifest=manifest,
         frames=frames,
         source_label=str(root),
         source_hash=digest.hexdigest(),
         badge_assets=badge_assets,
+        brand_assets=brand_assets,
     )
 
 
@@ -378,9 +415,12 @@ def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato"
             frames[table_name] = _read_csv_bytes(archive.read(candidate))
 
         badge_assets: dict[str, bytes] = {}
+        brand_assets: dict[str, bytes] = {}
         for name in names:
             if "/badge_assets/" in f"/{name}" and not name.endswith("/"):
                 badge_assets[Path(name).name] = archive.read(name)
+            if "/brand_assets/" in f"/{name}" and not name.endswith("/"):
+                brand_assets[Path(name).name] = archive.read(name)
 
     return _build_snapshot(
         manifest=manifest,
@@ -388,6 +428,7 @@ def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato"
         source_label=source_label,
         source_hash=_hash_bytes(data),
         badge_assets=badge_assets,
+        brand_assets=brand_assets,
     )
 
 

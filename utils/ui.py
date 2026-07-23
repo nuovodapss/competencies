@@ -183,12 +183,21 @@ def _normalise_badge_records(badges: Sequence[object] | None) -> list[dict[str, 
             label = str(record.get("label") or meta.get("label") or badge_id)
             records.append({
                 "id": badge_id,
+                "badge_key": str(record.get("badge_key") or ""),
+                "person_key": str(record.get("person_key") or ""),
                 "label": label,
                 "description": str(record.get("description") or meta.get("description") or label),
                 "level": str(record.get("level") or ""),
                 "assigned_date": str(record.get("assigned_date") or ""),
                 "image_file": str(record.get("image_file") or ""),
                 "image_uri": str(record.get("image_uri") or _badge_image_uri(str(meta.get("image") or ""))),
+                "certified_level_number": str(record.get("certified_level_number") or ""),
+                "certified_level_code": str(record.get("certified_level_code") or ""),
+                "certified_level_label": str(record.get("certified_level_label") or ""),
+                "certified_competency_count": str(record.get("certified_competency_count") or ""),
+                "mapping_status": str(record.get("mapping_status") or ""),
+                "structure": str(record.get("structure") or ""),
+                "profession_label": str(record.get("profession_label") or ""),
             })
             continue
         label = str(item).strip()
@@ -313,11 +322,38 @@ def cluster_role_card(cluster_id: object, probability: object) -> None:
     )
 
 
+def certification_level_class(level: object, certified_code: object = "") -> str:
+    level_text = str(level or "").strip().upper()
+    code = str(certified_code or "").strip().upper()
+    if level_text == "ARGENTO":
+        return "cert-level-silver"
+    if level_text == "BRONZO":
+        return "cert-level-bronze"
+    if level_text in {"ORO", "NESSUNO", ""} or code == "E":
+        return "cert-level-gold"
+    return "cert-level-neutral"
+
+
+def certified_level_text(record: Mapping | dict) -> str:
+    number = str(record.get("certified_level_number") or "").strip()
+    code = str(record.get("certified_level_code") or "").strip()
+    label = str(record.get("certified_level_label") or "").strip()
+    if number or code or label:
+        return f"Livello {number} · {code} - {label}".strip()
+    level = str(record.get("level") or "").strip()
+    return level if level and level != "NESSUNO" else "Livello 5 · E - Esperto"
+
+
 def _format_badge_date(value: object) -> str:
     text = str(value or "").strip()
+    months = {
+        "01": "Gennaio", "02": "Febbraio", "03": "Marzo", "04": "Aprile",
+        "05": "Maggio", "06": "Giugno", "07": "Luglio", "08": "Agosto",
+        "09": "Settembre", "10": "Ottobre", "11": "Novembre", "12": "Dicembre",
+    }
     if re.fullmatch(r"\d{4}-\d{2}", text):
         year, month = text.split("-")
-        return f"{month}/{year}"
+        return f"{months.get(month, month)} {year}"
     return text
 
 
@@ -330,15 +366,16 @@ def badge_shelf(badges: Sequence[object] | None = None, compact: bool = False) -
                 f'<img src="{record["image_uri"]}" alt="{html.escape(record["label"])}">'
                 if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
             )
+            level_class = certification_level_class(record.get("level"), record.get("certified_level_code"))
             details = " · ".join(
                 item for item in (
-                    str(record.get("level") or "").strip(),
+                    certified_level_text(record),
                     _format_badge_date(record.get("assigned_date")),
-                ) if item and item != "NESSUNO"
+                ) if item
             )
             detail_html = f'<small>{html.escape(details)}</small>' if details else ""
             cards.append(
-                f'<div class="dapss-badge-medallion" title="{html.escape(record["description"])}">'
+                f'<div class="dapss-badge-medallion {level_class}" title="{html.escape(record["description"])}">'
                 f'{image}<span>{html.escape(record["label"])}</span>{detail_html}</div>'
             )
         content = "".join(cards)
@@ -353,6 +390,40 @@ def badge_shelf(badges: Sequence[object] | None = None, compact: bool = False) -
           <div class="dapss-kpi-label">BADGE</div>
           <div class="dapss-badge-list">{content}</div>
           <div class="dapss-kpi-note">{html.escape(note)}</div>
+        </div>
+        """
+    )
+
+
+def certification_card(record: Mapping | pd.Series) -> None:
+    label = str(record.get("label") or record.get("badge_name") or record.get("badge_id") or "Certificazione")
+    description = str(record.get("description") or label)
+    full_name = str(record.get("full_name") or "")
+    structure = str(record.get("structure") or "")
+    profession = str(record.get("profession_label") or record.get("profession_code") or "")
+    level_class = certification_level_class(record.get("level") or record.get("badge_level"), record.get("certified_level_code"))
+    level_text = certified_level_text(record)
+    date_text = _format_badge_date(record.get("assigned_date"))
+    count = str(record.get("certified_competency_count") or "").strip()
+    image_uri = str(record.get("image_uri") or "")
+    image = (
+        f'<img src="{image_uri}" alt="{html.escape(label)}">'
+        if image_uri else '<span class="dapss-badge-fallback">◆</span>'
+    )
+    count_text = f"{count} competenze certificate" if count else "Competenze collegate alla certificazione"
+    _render_html(
+        f"""
+        <div class="dapss-certification-card {level_class}" title="{html.escape(description)}">
+          <div class="dapss-certification-image">{image}</div>
+          <div class="dapss-certification-body">
+            <div class="dapss-certification-kicker">CERTIFICAZIONE</div>
+            <div class="dapss-certification-title">{html.escape(label)}</div>
+            <div class="dapss-certification-level">{html.escape(level_text)}</div>
+            <div class="dapss-certification-person">{html.escape(full_name)}</div>
+            <div class="dapss-certification-meta">{html.escape(profession)} · {html.escape(structure)}</div>
+            <div class="dapss-certification-meta">Conseguita: {html.escape(date_text or '—')}</div>
+            <div class="dapss-certification-count">{html.escape(count_text)}</div>
+          </div>
         </div>
         """
     )
@@ -410,9 +481,10 @@ def professional_card(
                 if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
             )
             level = str(record.get("level") or "").strip()
-            compact_label = record["label"] if not level or level == "NESSUNO" else f'{record["label"]} · {level}'
+            level_class = certification_level_class(level, record.get("certified_level_code"))
+            compact_label = f'{record["label"]} · {certified_level_text(record)}'
             badge_items.append(
-                f'<span class="dapss-roster-badge" title="{html.escape(record["description"])}">'
+                f'<span class="dapss-roster-badge {level_class}" title="{html.escape(record["description"])}">'
                 f'{image}<span>{html.escape(compact_label)}</span></span>'
             )
         badge_html = '<div class="dapss-roster-badges">' + "".join(badge_items) + "</div>"

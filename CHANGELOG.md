@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0 - 23 luglio 2026
+
+- Nuova vista **Certificazioni** prima della vista Cluster.
+- Supporto allo schema `DAPSS_SNAPSHOT_V3` mantenendo compatibilità V1 e V2.
+- Introduzione della mappa governata Badge-Competenza.
+- Le competenze collegate a badge attivi sono attribuite esclusivamente dalla certificazione e sono escluse dalla valutazione IFO.
+- Conversione automatica: Bronzo=C, Argento=A, Oro=E; badge senza livelli=E.
+- Competenze certificate visualizzate nella pagina personale e nei pannelli di competenza.
+- Card e medaglioni con bordo e testo oro, argento o bronzo.
+- Nuova esportazione PDF A4 orizzontale per ogni certificazione.
+- Export massivo ZIP dei certificati filtrati.
+- Logo istituzionale ASST Cremona incluso nello snapshot e nei certificati.
+- Snapshot locale pronto aggiornato a `SNAP-DAPSS-2026-07-23-R05`.
+- Cluster mantenuti neutrali come C1-C5.
+
 ## 1.3.1
 
 - Corretto il crash `IndexError` nella vista **Rosa reparto**.

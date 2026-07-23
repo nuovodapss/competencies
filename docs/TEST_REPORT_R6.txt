@@ -1,0 +1,44 @@
+TEST REPORT - APPLICATIVO COMPETENZE DAPSS v1.6.0
+Data: 23/07/2026
+
+Snapshot verificato
+- ID: SNAP-DAPSS-2026-07-23-R05
+- Schema: DAPSS_SNAPSHOT_V3
+- Stato: VALIDATED
+- Professionisti: 941
+- Strutture: 90
+- Competenze catalogo: 240
+- Cluster: 5, etichette C1-C5
+
+Certificazioni
+- Certificazioni attive: 8
+- Tipologie badge: 7
+- Righe mappa Badge-Competenza: 69
+- Competenze certificate assegnate: 91
+- Asset badge: 19
+- Asset istituzionali: 1
+
+Regole verificate
+- BRONZO -> livello 3 / C / Competente
+- ARGENTO -> livello 4 / A / Autonomo
+- ORO -> livello 5 / E / Esperto
+- Badge senza livelli -> livello 5 / E / Esperto
+- Valutazioni IFO ignorate per competenze governate da certificazione attiva
+- Cure Palliative senza effetto sulle competenze finché il set non è definito
+
+App
+- Loader V1/V2/V3: OK
+- Vista Certificazioni prima di Cluster: OK
+- Filtri e download PDF singolo: OK
+- Export massivo ZIP: OK
+- Profilo personale con card e competenze certificate: OK
+- Colori oro/argento/bronzo: OK
+
+PDF
+- Certificato A4 orizzontale: OK
+- Logo istituzionale: OK
+- Professione e struttura: OK
+- Firma Direttore DAPSS: OK
+- Data di stampa runtime: OK
+- PDF professionista con certificazioni: OK
+- Rendering verificato senza clipping o sovrapposizioni: OK

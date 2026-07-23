@@ -1,2 +1,1 @@
-Inserire qui lo snapshot ufficiale oppure impostare SNAPSHOT_PATH.
-Sono supportati DAPSS_SNAPSHOT_V1 e DAPSS_SNAPSHOT_V2.
+Collocare qui lo snapshot ufficiale estratto oppure impostare SNAPSHOT_PATH verso uno ZIP V1/V2/V3. Non versionare dati personali in repository pubblici.

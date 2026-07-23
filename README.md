@@ -1,56 +1,103 @@
 # Applicativo Competenze DAPSS - Cockpit Direzione
 
-Applicazione Streamlit v1.5 a schermata unica per la consultazione direzionale delle competenze professionali, con impostazione visuale ispirata a Football Manager.
+Applicazione Streamlit **v1.6.0** per la consultazione direzionale delle competenze professionali DAPSS, con impostazione visuale ispirata a Football Manager.
 
 ## Viste
 
-- **Panoramica**: completezza, strutture, dimensioni attive, mediana `/100` di ogni famiglia di competenze e composizione dei cluster.
-- **Rosa reparto**: card professionali tipo player card e matrice delle otto dimensioni trasversali.
-- **Professionista**: profilo Football Manager con matricola, cluster con stelle di aderenza, spazio badge e tutte le competenze con mini-badge Benner.
-- **Similarità**: shortlist e confronto dimensionale entro la stessa professione con indice di affinità `/100` non saturo.
+- **Panoramica**: completezza, strutture, dimensioni attive, mediana `/100` delle famiglie di competenza e composizione dei cluster.
+- **Rosa reparto**: card professionali e matrice delle otto dimensioni trasversali.
+- **Professionista**: profilo personale, cluster C1-C5, stelle di aderenza, certificazioni e competenze.
+- **Similarità**: confronto dimensionale entro la stessa professione con indice di affinità `/100`.
+- **Certificazioni**: riepilogo delle certificazioni attive, filtri, PDF individuali ed export massivo ZIP.
 - **Cluster**: mappa, profili medi e rosa del cluster.
 
-Il punteggio generale unico e il relativo percentile non sono utilizzati nell'interfaccia. I valori sintetici mostrati sono sempre riferiti alle singole **dimensioni/famiglie di competenza**, in scala 0-100.
+Il punteggio generale unico e il relativo percentile non sono usati nell'interfaccia. I valori sintetici sono riferiti alle singole dimensioni, in scala 0-100.
 
-Ogni vista dispone di un report PDF nativo. Il PDF non è uno screenshot: usa testo e grafici vettoriali e un'impaginazione controllata.
+## Certificazioni e competenze riservate
 
-## Profilo Football Manager
+Le certificazioni sono governate dal Drive e non sono valutazioni IFO.
 
-La scheda professionista segue questa gerarchia:
+Per le competenze collegate a una certificazione attiva:
+
+- l'IFO non può assegnare o modificare il livello;
+- eventuali valori presenti nei file operativi sono ignorati dal generatore;
+- il livello è derivato esclusivamente dalla certificazione nello snapshot;
+- la pagina personale mostra la fonte `Certificazione` e la valutazione IFO come `Esclusa`.
+
+Regole di conversione:
+
+```text
+BRONZO  -> Livello 3 · C - Competente
+ARGENTO -> Livello 4 · A - Autonomo
+ORO     -> Livello 5 · E - Esperto
+NESSUNO -> Livello 5 · E - Esperto
+```
+
+`NESSUNO` indica un badge privo di varianti di livello, non l'assenza della certificazione.
+
+Le competenze di **Cure palliative** non producono ancora livelli certificati, perché il relativo set non è stato definito.
+
+## Pagina Certificazioni
+
+La sezione, posizionata prima di Cluster, permette di:
+
+- filtrare per certificazione, livello, struttura e professionista;
+- vedere badge, livello, data e numero di competenze attribuite;
+- aprire direttamente il profilo personale;
+- scaricare il certificato PDF della singola assegnazione;
+- scaricare in ZIP tutti i certificati corrispondenti ai filtri.
+
+Il bordo e il testo delle card seguono il livello: oro, argento o bronzo. I badge senza livelli sono visualizzati con stile oro perché attribuiscono il livello 5/E.
+
+## Certificati PDF
+
+Ogni certificato è un PDF nativo **A4 orizzontale** e include:
+
+- intestazione ASST di Cremona;
+- Direzione Aziendale delle Professioni Sanitarie e Socio-Sanitarie;
+- nome del professionista, professione e struttura;
+- badge e livello certificato;
+- data di conseguimento;
+- numero di competenze collegate;
+- logo istituzionale;
+- spazio firma `Il Direttore DAPSS`;
+- data di stampa generata al momento dell'export.
+
+## Profilo professionista
+
+La scheda segue questa gerarchia:
 
 ```text
 Identità e matricola
-Cluster di appartenenza + stelle di aderenza
-Badge / credential
+Cluster C1-C5 + stelle di aderenza
+Certificazioni attive + PDF
+Competenze certificate, con livello e fonte
 Completezza
 Competenze trasversali
-  Dimensione + punteggio /100
-    Competenza + livello Benner N / PAV / C / A / E
 Competenze specifiche attive
-  Dimensione + punteggio /100
-    Competenza + livello Benner N / PAV / C / A / E
 ```
 
-Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.
+Le stelle indicano la coerenza con il cluster e non una valutazione di performance.
 
-## Badge e credential
+## Contratto snapshot
 
-I badge ufficiali sono letti direttamente dallo snapshot V2:
+L'app supporta:
 
 ```text
-badge_catalog.csv.gz
-badge_assignments.csv.gz
-badge_assets/<immagine>.png
+DAPSS_SNAPSHOT_V1
+DAPSS_SNAPSHOT_V2
+DAPSS_SNAPSHOT_V3
 ```
 
-L'app risolve automaticamente l'immagine corrispondente al livello `BRONZO`, `ARGENTO` o `ORO`.
-Nel profilo e nel PDF vengono mostrati immagine, nome, livello e data di assegnazione.
-Gli asset locali in `assets/badges` restano soltanto come fallback per snapshot V1 legacy.
+Lo schema V3 aggiunge al contratto precedente:
 
+```text
+badge_competency_map.csv.gz
+certified_competencies.csv.gz
+brand_assets/ASST_CREMONA_SISTEMA_SOCIO_SANITARIO.png
+```
 
-## Contratto dati
-
-L'app non legge direttamente i file operativi. Legge uno **snapshot ufficiale** generato dal merge:
+Le tabelle fondamentali restano:
 
 ```text
 manifest.json
@@ -64,46 +111,31 @@ similarity.csv.gz
 cluster_assignments.csv.gz
 cluster_profiles.csv.gz
 department_stats.csv.gz
-
-# Tabelle aggiuntive nello schema V2
 cluster_catalog.csv.gz
 badge_catalog.csv.gz
 badge_assignments.csv.gz
 badge_assets/*.png
 ```
 
-Il catalogo e la mappa non sono hard-coded. Lo snapshot deriva da:
-
-```text
-00_GOVERNANCE/
-  01_Cataloghi_Competenze/<PROF>_Catalogo_Competenze.xlsx
-  02_Mappe/Mappa_Strutture_Dimensioni_Competenza_<PROF>.xlsx
-10_DATI_OPERATIVI/
-  <Area>/<Struttura>_<PROF>.xlsx
-```
-
-L'applicabilità viene stabilita usando il valore esatto della colonna **Dimensione** del catalogo.
+L'app non legge direttamente i file degli IFO. Il catalogo, le mappe, le assegnazioni badge e i livelli certificati provengono esclusivamente dallo snapshot ufficiale.
 
 ## Generazione snapshot
 
-```bash
-python tools/build_snapshot.py \
-  --operational-dir /percorso/10_DATI_OPERATIVI \
-  --governance-dir /percorso/00_GOVERNANCE \
-  --output-dir data/snapshot \
-  --zip-output Snapshot_DAPSS.zip \
-  --snapshot-id DAPSS-INF-2026-07-01 \
-  --cluster-strategy recompute \
-  --validated
+Lo snapshot V3 deve essere generato dalla radice del Drive DAPSS tramite:
+
+```text
+00_GOVERNANCE/07_Strumenti_Snapshot/genera_snapshot.py
 ```
 
-L'app supporta gli schemi `DAPSS_SNAPSHOT_V1` e `DAPSS_SNAPSHOT_V2`. Lo schema V2 aggiunge il sistema badge governato dal Drive, senza modificare le tabelle fondamentali delle competenze.
+Input autoritativi:
 
-I campi tecnici preesistenti, come `total_score` e `profession_percentile`, sono conservati per compatibilità e audit. Le viste direzionali non li utilizzano come indicatori visuali.
+```text
+00_GOVERNANCE
+10_DATI_OPERATIVI
+40_BADGE_DAPSS
+```
 
-Il clustering e l’affinità sono precalcolati nello snapshot e operano sui profili dimensionali entro la professione.
-
-L’indice `SIM_SHARED_DIMENSION_RBF_V2` usa una distanza quadratica media standardizzata sulle sole dimensioni validamente condivise e un kernel gaussiano. Ha sostituito il coseno V1, che sui vettori positivi produceva valori quasi sempre superiori al 95%. Il valore è un indice descrittivo `/100`, non una probabilità.
+Il vecchio generatore incluso nelle versioni precedenti dell'app è stato disattivato per evitare la produzione accidentale di snapshot V1 incompleti.
 
 ## Avvio
 
@@ -118,23 +150,19 @@ streamlit run app.py
 È possibile impostare uno snapshot esterno:
 
 ```bash
-SNAPSHOT_PATH=/percorso/Snapshot_DAPSS.zip streamlit run app.py
+SNAPSHOT_PATH=/percorso/SNAP-DAPSS-....zip streamlit run app.py
 ```
 
-In alternativa, la Direzione può sostituire lo snapshot dall'azione `Snapshot` nell'header.
+La Direzione può anche caricare manualmente lo ZIP dal controllo `Snapshot` nell'header.
 
 ## Privacy
 
 - Nessuna API OneDrive/Graph.
 - Nessun database esterno.
-- Il dataset viene caricato nella sessione dell'app.
-- I PDF riportano `Uso interno`, snapshot e data di generazione.
+- I dati sono caricati nella sessione dell'app.
+- I report riportano snapshot e data di generazione.
 - Non pubblicare `data/snapshot` in repository accessibili a soggetti non autorizzati.
 
 ## Versione Streamlit
 
-Il progetto richiede Streamlit 1.59 o successivo della serie 1.x per `segmented_control`, selezione delle righe e cache con scope di sessione.
-
-## Legacy
-
-La cartella `legacy/competencies_original` conserva una copia dell'applicazione precedente e dell'app IFO, senza influenzare la nuova navigazione.
+Richiede Streamlit 1.59 o successivo della serie 1.x.
