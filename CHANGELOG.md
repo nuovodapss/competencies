@@ -61,3 +61,12 @@
 - Emodinamica separata da Cardiologia usando le matricole del reparto 0173.
 - Applicabilità per Dimensione aggiornata; le celle NA delle dimensioni attivate sono rese valutabili.
 - Medicina dello Sport e ambulatori generalisti lasciati senza specifiche.
+
+## 1.5.0 — 2026-07-23
+
+- Supporto nativo agli snapshot `DAPSS_SNAPSHOT_V2` mantenendo la compatibilità V1.
+- Lettura dinamica di `badge_catalog`, `badge_assignments` e `badge_assets` dallo snapshot.
+- Badge con livelli, data di assegnazione e immagine specifica per livello.
+- Badge inclusi nel profilo e nel PDF professionale.
+- Snapshot locale aggiornato a `SNAP-DAPSS-2026-07-23-R04`.
+- Cluster mantenuti con identificazione neutrale `C1–C5`.

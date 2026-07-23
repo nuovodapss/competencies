@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
 import os
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO
 
 import pandas as pd
+
+SUPPORTED_SCHEMAS = {"DAPSS_SNAPSHOT_V1", "DAPSS_SNAPSHOT_V2"}
 
 REQUIRED_TABLES = {
     "professionals",
@@ -22,6 +24,12 @@ REQUIRED_TABLES = {
     "cluster_assignments",
     "cluster_profiles",
     "department_stats",
+}
+
+OPTIONAL_TABLES = {
+    "cluster_catalog",
+    "badge_catalog",
+    "badge_assignments",
 }
 
 
@@ -40,6 +48,10 @@ class SnapshotData:
     department_stats: pd.DataFrame
     source_label: str
     source_hash: str
+    cluster_catalog: pd.DataFrame = field(default_factory=pd.DataFrame)
+    badge_catalog: pd.DataFrame = field(default_factory=pd.DataFrame)
+    badge_assignments: pd.DataFrame = field(default_factory=pd.DataFrame)
+    badge_assets: dict[str, bytes] = field(default_factory=dict)
 
     @property
     def snapshot_id(self) -> str:
@@ -78,23 +90,26 @@ def _read_csv_bytes(data: bytes) -> pd.DataFrame:
     )
 
 
+def _empty_optional_frames() -> dict[str, pd.DataFrame]:
+    return {name: pd.DataFrame() for name in OPTIONAL_TABLES}
+
+
+def _normalise_shared_keys(frame: pd.DataFrame) -> None:
+    if frame.empty:
+        return
+    if "profession_code" in frame.columns:
+        frame["profession_code"] = frame["profession_code"].astype(str).str.strip().str.upper()
+    if "structure" in frame.columns:
+        frame["structure"] = frame["structure"].astype(str).str.strip()
+    if "person_key" in frame.columns:
+        frame["person_key"] = frame["person_key"].astype(str).str.strip()
+    if "neighbor_key" in frame.columns:
+        frame["neighbor_key"] = frame["neighbor_key"].astype(str).str.strip()
+
+
 def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
-    # Normalizza le chiavi testuali condivise tra le tabelle. Gli snapshot
-    # possono essere arricchiti dopo la generazione (es. badge): la
-    # normalizzazione qui evita che differenze solo di maiuscole come
-    # ``inf`` vs ``INF`` rendano vuoti i join e i filtri dell'interfaccia.
-    for table_name in REQUIRED_TABLES:
-        frame = getattr(snapshot, table_name)
-        if "profession_code" in frame.columns:
-            frame["profession_code"] = (
-                frame["profession_code"].astype(str).str.strip().str.upper()
-            )
-        if "structure" in frame.columns:
-            frame["structure"] = frame["structure"].astype(str).str.strip()
-        if "person_key" in frame.columns:
-            frame["person_key"] = frame["person_key"].astype(str).str.strip()
-        if "neighbor_key" in frame.columns:
-            frame["neighbor_key"] = frame["neighbor_key"].astype(str).str.strip()
+    for table_name in REQUIRED_TABLES | OPTIONAL_TABLES:
+        _normalise_shared_keys(getattr(snapshot, table_name))
 
     numeric_columns = {
         "professionals": [
@@ -107,6 +122,7 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             "transversal_count",
             "valid_dimensions",
             "cluster_probability",
+            "badge_count",
         ],
         "similarity": ["rank", "similarity", "shared_dimensions"],
         "cluster_assignments": ["cluster_probability", "embedding_x", "embedding_y"],
@@ -125,6 +141,7 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
         for column in columns:
             if column in frame.columns:
                 frame[column] = pd.to_numeric(frame[column], errors="coerce")
+
     if not snapshot.dimension_scores.empty:
         for column in snapshot.dimension_scores.columns:
             if column in {"person_key", "profession_code"}:
@@ -132,19 +149,93 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             snapshot.dimension_scores[column] = pd.to_numeric(
                 snapshot.dimension_scores[column], errors="coerce"
             )
+
     if not snapshot.applicability.empty:
         for column in snapshot.applicability.columns:
             if column in {"person_key", "profession_code"}:
                 continue
             snapshot.applicability[column] = (
-                snapshot.applicability[column].astype(str).str.strip().str.casefold().isin({"true", "1", "si", "sì"})
+                snapshot.applicability[column]
+                .astype(str)
+                .str.strip()
+                .str.casefold()
+                .isin({"true", "1", "si", "sì"})
             )
     return snapshot
 
 
+def _asset_uri(payload: bytes, filename: str) -> str:
+    if not payload:
+        return ""
+    suffix = Path(filename).suffix.casefold()
+    mime = "image/png" if suffix == ".png" else "image/jpeg"
+    return f"data:{mime};base64,{base64.b64encode(payload).decode('ascii')}"
+
+
+def _enrich_professionals_with_badges(snapshot: SnapshotData) -> SnapshotData:
+    professionals = snapshot.professionals
+    defaults = {
+        "badge_ids": "",
+        "badge_labels": "",
+        "badge_levels": "",
+        "badge_dates": "",
+        "badge_image_files": "",
+        "badge_records_json": "",
+    }
+    for column, default in defaults.items():
+        if column not in professionals.columns:
+            professionals[column] = default
+
+    if snapshot.badge_assignments.empty:
+        return snapshot
+
+    catalog_by_id: dict[str, dict[str, str]] = {}
+    for _, row in snapshot.badge_catalog.iterrows():
+        badge_id = str(row.get("badge_id", "")).strip()
+        if badge_id:
+            catalog_by_id[badge_id] = {str(k): str(v) for k, v in row.to_dict().items()}
+
+    grouped: dict[str, list[dict[str, str]]] = {}
+    for _, assignment in snapshot.badge_assignments.iterrows():
+        if str(assignment.get("status", "ATTIVO")).strip().upper() != "ATTIVO":
+            continue
+        person_key = str(assignment.get("person_key", "")).strip()
+        badge_id = str(assignment.get("badge_id", "")).strip()
+        if not person_key or not badge_id:
+            continue
+        meta = catalog_by_id.get(badge_id, {})
+        level = str(assignment.get("level", "")).strip().upper()
+        assigned_date = str(assignment.get("assigned_date", "")).strip()
+        filename = str(assignment.get("image_file", "")).strip()
+        asset = snapshot.badge_assets.get(filename, b"")
+        record = {
+            "id": badge_id,
+            "label": str(meta.get("name") or badge_id),
+            "description": str(meta.get("description") or meta.get("name") or badge_id),
+            "level": level,
+            "assigned_date": assigned_date,
+            "image_file": filename,
+            "image_uri": _asset_uri(asset, filename),
+        }
+        grouped.setdefault(person_key, []).append(record)
+
+    for person_key, records in grouped.items():
+        mask = professionals["person_key"].eq(person_key)
+        if not mask.any():
+            continue
+        professionals.loc[mask, "badge_ids"] = "; ".join(r["id"] for r in records)
+        professionals.loc[mask, "badge_labels"] = "; ".join(r["label"] for r in records)
+        professionals.loc[mask, "badge_levels"] = "; ".join(r["level"] for r in records)
+        professionals.loc[mask, "badge_dates"] = "; ".join(r["assigned_date"] for r in records)
+        professionals.loc[mask, "badge_image_files"] = "; ".join(r["image_file"] for r in records)
+        professionals.loc[mask, "badge_records_json"] = json.dumps(records, ensure_ascii=False)
+        professionals.loc[mask, "badge_count"] = len(records)
+    return snapshot
+
+
 def _validate_snapshot(snapshot: SnapshotData) -> None:
-    schema_version = snapshot.manifest.get("schema_version")
-    if schema_version != "DAPSS_SNAPSHOT_V1":
+    schema_version = str(snapshot.manifest.get("schema_version", ""))
+    if schema_version not in SUPPORTED_SCHEMAS:
         raise ValueError(f"Schema snapshot non supportato: {schema_version}")
     if snapshot.professionals.empty:
         raise ValueError("Lo snapshot non contiene professionisti.")
@@ -177,6 +268,36 @@ def _validate_snapshot(snapshot: SnapshotData) -> None:
                 f"{sorted(unexpected)}"
             )
 
+    if schema_version == "DAPSS_SNAPSHOT_V2" and snapshot.manifest.get("badges"):
+        if snapshot.badge_catalog.empty:
+            raise ValueError("Snapshot V2: tabella badge_catalog mancante o vuota.")
+        if snapshot.badge_assignments.empty:
+            raise ValueError("Snapshot V2: tabella badge_assignments mancante o vuota.")
+
+
+def _build_snapshot(
+    *,
+    manifest: dict,
+    frames: dict[str, pd.DataFrame],
+    source_label: str,
+    source_hash: str,
+    badge_assets: dict[str, bytes],
+) -> SnapshotData:
+    optional = _empty_optional_frames()
+    optional.update({name: frames.get(name, pd.DataFrame()) for name in OPTIONAL_TABLES})
+    snapshot = SnapshotData(
+        manifest=manifest,
+        source_label=source_label,
+        source_hash=source_hash,
+        badge_assets=badge_assets,
+        **{name: frames[name] for name in REQUIRED_TABLES},
+        **optional,
+    )
+    snapshot = _coerce_snapshot_types(snapshot)
+    snapshot = _enrich_professionals_with_badges(snapshot)
+    _validate_snapshot(snapshot)
+    return snapshot
+
 
 def load_snapshot_directory(path: str | Path) -> SnapshotData:
     root = Path(path)
@@ -192,23 +313,34 @@ def load_snapshot_directory(path: str | Path) -> SnapshotData:
 
     frames: dict[str, pd.DataFrame] = {}
     digest = hashlib.sha256(manifest_bytes)
-    for table_name in sorted(REQUIRED_TABLES):
+    for table_name in sorted(REQUIRED_TABLES | OPTIONAL_TABLES):
+        if table_name not in tables:
+            continue
         table_path = root / tables[table_name]
         if not table_path.exists():
-            raise FileNotFoundError(f"Tabella {table_name} non trovata: {table_path}")
+            if table_name in REQUIRED_TABLES:
+                raise FileNotFoundError(f"Tabella {table_name} non trovata: {table_path}")
+            continue
         payload = table_path.read_bytes()
         digest.update(payload)
         frames[table_name] = _read_csv_bytes(payload)
 
-    snapshot = SnapshotData(
+    badge_assets: dict[str, bytes] = {}
+    assets_dir = root / "badge_assets"
+    if assets_dir.exists():
+        for image_path in assets_dir.iterdir():
+            if image_path.is_file():
+                payload = image_path.read_bytes()
+                badge_assets[image_path.name] = payload
+                digest.update(payload)
+
+    return _build_snapshot(
         manifest=manifest,
+        frames=frames,
         source_label=str(root),
         source_hash=digest.hexdigest(),
-        **frames,
+        badge_assets=badge_assets,
     )
-    snapshot = _coerce_snapshot_types(snapshot)
-    _validate_snapshot(snapshot)
-    return snapshot
 
 
 def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato") -> SnapshotData:
@@ -225,24 +357,38 @@ def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato"
 
         base = Path(manifest_name).parent
         frames: dict[str, pd.DataFrame] = {}
-        for table_name in sorted(REQUIRED_TABLES):
+        for table_name in sorted(REQUIRED_TABLES | OPTIONAL_TABLES):
+            if table_name not in tables:
+                continue
             candidate = (base / tables[table_name]).as_posix()
             if candidate not in names:
-                alternative = next((name for name in names if name.endswith("/" + tables[table_name]) or name == tables[table_name]), None)
+                alternative = next(
+                    (
+                        name
+                        for name in names
+                        if name.endswith("/" + tables[table_name]) or name == tables[table_name]
+                    ),
+                    None,
+                )
                 if not alternative:
-                    raise ValueError(f"Tabella {table_name} assente nello ZIP.")
+                    if table_name in REQUIRED_TABLES:
+                        raise ValueError(f"Tabella {table_name} assente nello ZIP.")
+                    continue
                 candidate = alternative
             frames[table_name] = _read_csv_bytes(archive.read(candidate))
 
-    snapshot = SnapshotData(
+        badge_assets: dict[str, bytes] = {}
+        for name in names:
+            if "/badge_assets/" in f"/{name}" and not name.endswith("/"):
+                badge_assets[Path(name).name] = archive.read(name)
+
+    return _build_snapshot(
         manifest=manifest,
+        frames=frames,
         source_label=source_label,
         source_hash=_hash_bytes(data),
-        **frames,
+        badge_assets=badge_assets,
     )
-    snapshot = _coerce_snapshot_types(snapshot)
-    _validate_snapshot(snapshot)
-    return snapshot
 
 
 def resolve_default_snapshot_path(app_root: Path) -> Path:

@@ -1,0 +1,5 @@
+Applicativo Competenze DAPSS v1.5.0
+Test snapshot: SNAP-DAPSS-2026-07-23-R04
+Schema: DAPSS_SNAPSHOT_V2
+Esito atteso: caricamento valido, 941 professionisti, 8 assegnazioni badge, 19 asset badge.
+Compatibilità: DAPSS_SNAPSHOT_V1 e DAPSS_SNAPSHOT_V2.

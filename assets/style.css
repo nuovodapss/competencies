@@ -254,3 +254,11 @@ div[data-testid="stSelectbox"] label, div[data-testid="stMultiSelect"] label { c
   .dapss-badge-medallion { min-width: 78px; }
   .dapss-badge-medallion img { width: 54px; height: 54px; }
 }
+.dapss-badge-medallion small {
+  display: block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .56rem;
+  font-weight: 600;
+  color: #765600;
+  line-height: 1.15;
+}

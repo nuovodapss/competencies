@@ -1,6 +1,6 @@
 # Applicativo Competenze DAPSS - Cockpit Direzione
 
-Applicazione Streamlit a schermata unica per la consultazione direzionale delle competenze professionali, con impostazione visuale ispirata a Football Manager.
+Applicazione Streamlit v1.5 a schermata unica per la consultazione direzionale delle competenze professionali, con impostazione visuale ispirata a Football Manager.
 
 ## Viste
 
@@ -35,16 +35,17 @@ Le stelle indicano la coerenza con il profilo del cluster e non una valutazione 
 
 ## Badge e credential
 
-I badge sono gestiti tramite:
+I badge ufficiali sono letti direttamente dallo snapshot V2:
 
 ```text
-assets/badges/catalog.json
-assets/badges/<immagine>.png
-professionals.csv.gz: badge_ids, badge_labels
+badge_catalog.csv.gz
+badge_assignments.csv.gz
+badge_assets/<immagine>.png
 ```
 
-La prima assegnazione attiva è `Medical Tattoo` per `INF:8463` (Silvia Masseroli).
-Le immagini sono mostrate nelle card della rosa e nel profilo individuale.
+L'app risolve automaticamente l'immagine corrispondente al livello `BRONZO`, `ARGENTO` o `ORO`.
+Nel profilo e nel PDF vengono mostrati immagine, nome, livello e data di assegnazione.
+Gli asset locali in `assets/badges` restano soltanto come fallback per snapshot V1 legacy.
 
 
 ## Contratto dati
@@ -63,6 +64,12 @@ similarity.csv.gz
 cluster_assignments.csv.gz
 cluster_profiles.csv.gz
 department_stats.csv.gz
+
+# Tabelle aggiuntive nello schema V2
+cluster_catalog.csv.gz
+badge_catalog.csv.gz
+badge_assignments.csv.gz
+badge_assets/*.png
 ```
 
 Il catalogo e la mappa non sono hard-coded. Lo snapshot deriva da:
@@ -90,7 +97,9 @@ python tools/build_snapshot.py \
   --validated
 ```
 
-Lo snapshot V1 conserva alcuni campi tecnici preesistenti, come `total_score` e `profession_percentile`, per compatibilità e audit. Le nuove viste direzionali non li utilizzano come indicatori visuali.
+L'app supporta gli schemi `DAPSS_SNAPSHOT_V1` e `DAPSS_SNAPSHOT_V2`. Lo schema V2 aggiunge il sistema badge governato dal Drive, senza modificare le tabelle fondamentali delle competenze.
+
+I campi tecnici preesistenti, come `total_score` e `profession_percentile`, sono conservati per compatibilità e audit. Le viste direzionali non li utilizzano come indicatori visuali.
 
 Il clustering e l’affinità sono precalcolati nello snapshot e operano sui profili dimensionali entro la professione.
 

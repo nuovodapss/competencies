@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import io
+import json
 from datetime import datetime
 from typing import Iterable
 
@@ -14,6 +16,7 @@ from reportlab.lib.pagesizes import A3, A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
+    Image,
     KeepTogether,
     PageBreak,
     Paragraph,
@@ -290,28 +293,80 @@ def _cluster_stars(probability: object) -> str:
     return "*" * filled + "-" * (5 - filled)
 
 
-def _badge_count(person: pd.Series) -> int:
-    for key in ("badge_labels", "badges", "badge"):
-        raw = person.get(key)
-        if raw is None:
-            continue
+def _badge_records(person: pd.Series) -> list[dict]:
+    raw = person.get("badge_records_json")
+    if raw is not None:
         text = str(raw).strip()
+        if text and text.casefold() not in {"nan", "none", "[]"}:
+            try:
+                records = json.loads(text)
+                if isinstance(records, list):
+                    return [record for record in records if isinstance(record, dict)]
+            except (json.JSONDecodeError, TypeError):
+                pass
+    labels = []
+    for key in ("badge_labels", "badges", "badge"):
+        value = person.get(key)
+        text = str(value or "").strip()
         if text and text.casefold() not in {"nan", "none", "0"}:
             separator = ";" if ";" in text else ","
-            return len([item for item in text.split(separator) if item.strip()])
-    return 0
+            labels = [item.strip() for item in text.split(separator) if item.strip()]
+            break
+    return [{"label": label, "level": "", "assigned_date": "", "image_uri": ""} for label in labels]
+
+
+def _badge_count(person: pd.Series) -> int:
+    return len(_badge_records(person))
 
 
 def _badge_labels(person: pd.Series) -> list[str]:
-    for key in ("badge_labels", "badges", "badge"):
-        raw = person.get(key)
-        if raw is None:
-            continue
-        text = str(raw).strip()
-        if text and text.casefold() not in {"nan", "none", "0"}:
-            separator = ";" if ";" in text else ","
-            return [item.strip() for item in text.split(separator) if item.strip()]
-    return []
+    result = []
+    for record in _badge_records(person):
+        label = str(record.get("label") or record.get("id") or "Badge")
+        level = str(record.get("level") or "").strip()
+        date = str(record.get("assigned_date") or "").strip()
+        details = [value for value in (level if level != "NESSUNO" else "", date) if value]
+        result.append(label + (f" ({' · '.join(details)})" if details else ""))
+    return result
+
+
+def _badge_table(person: pd.Series, styles: dict) -> Table | None:
+    records = _badge_records(person)
+    if not records:
+        return None
+    rows = []
+    for record in records:
+        image_flowable = Paragraph("◆", styles["center"])
+        image_uri = str(record.get("image_uri") or "")
+        if image_uri.startswith("data:") and ";base64," in image_uri:
+            try:
+                payload = base64.b64decode(image_uri.split(",", 1)[1])
+                image_flowable = Image(io.BytesIO(payload), width=18 * mm, height=18 * mm)
+            except (ValueError, TypeError):
+                pass
+        label = str(record.get("label") or record.get("id") or "Badge")
+        level = str(record.get("level") or "").strip()
+        date = str(record.get("assigned_date") or "").strip()
+        rows.append([
+            image_flowable,
+            Paragraph(label, styles["body"]),
+            Paragraph(level if level and level != "NESSUNO" else "—", styles["center"]),
+            Paragraph(date or "—", styles["center"]),
+        ])
+    table = Table([["", "Badge", "Livello", "Assegnazione"], *rows], colWidths=[24 * mm, 92 * mm, 28 * mm, 36 * mm])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("ALIGN", (1, 1), (1, -1), "LEFT"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("GRID", (0, 0), (-1, -1), .35, BORDER),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.white),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return table
 
 
 def _dimension_competency_table(
@@ -382,6 +437,12 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
         "Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.",
         styles["subtitle"],
     ))
+
+    badge_table = _badge_table(person, styles)
+    if badge_table is not None:
+        story.append(Paragraph("Badge e credential", styles["h1"]))
+        story.append(badge_table)
+        story.append(Spacer(1, 4 * mm))
 
     story.append(Paragraph("Competenze trasversali", styles["h1"]))
     for dimension in trans_dims:

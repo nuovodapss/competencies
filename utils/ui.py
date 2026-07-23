@@ -127,7 +127,18 @@ def _split_badge_values(raw: object) -> list[str]:
 
 
 def extract_badge_records(person: Mapping | pd.Series) -> list[dict[str, str]]:
-    """Restituisce badge risolti con etichetta, descrizione e immagine."""
+    """Restituisce badge risolti con etichetta, livello, data e immagine."""
+    raw_records = person.get("badge_records_json") if hasattr(person, "get") else None
+    if raw_records is not None:
+        text = str(raw_records).strip()
+        if text and text.casefold() not in {"nan", "none", "[]"}:
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, list):
+                    return _normalise_badge_records(parsed)
+            except (json.JSONDecodeError, TypeError):
+                pass
+
     catalog = _badge_catalog()
     ids = _split_badge_values(person.get("badge_ids") if hasattr(person, "get") else None)
     labels = extract_badges(person)
@@ -174,6 +185,9 @@ def _normalise_badge_records(badges: Sequence[object] | None) -> list[dict[str, 
                 "id": badge_id,
                 "label": label,
                 "description": str(record.get("description") or meta.get("description") or label),
+                "level": str(record.get("level") or ""),
+                "assigned_date": str(record.get("assigned_date") or ""),
+                "image_file": str(record.get("image_file") or ""),
                 "image_uri": str(record.get("image_uri") or _badge_image_uri(str(meta.get("image") or ""))),
             })
             continue
@@ -189,6 +203,9 @@ def _normalise_badge_records(badges: Sequence[object] | None) -> list[dict[str, 
             "id": badge_id or re.sub(r"[^a-z0-9]+", "_", label.casefold()).strip("_"),
             "label": str(meta.get("label") or label),
             "description": str(meta.get("description") or label),
+            "level": "",
+            "assigned_date": "",
+            "image_file": "",
             "image_uri": _badge_image_uri(str(meta.get("image") or "")),
         })
     return records
@@ -296,6 +313,14 @@ def cluster_role_card(cluster_id: object, probability: object) -> None:
     )
 
 
+def _format_badge_date(value: object) -> str:
+    text = str(value or "").strip()
+    if re.fullmatch(r"\d{4}-\d{2}", text):
+        year, month = text.split("-")
+        return f"{month}/{year}"
+    return text
+
+
 def badge_shelf(badges: Sequence[object] | None = None, compact: bool = False) -> None:
     records = _normalise_badge_records(badges)
     if records:
@@ -305,9 +330,16 @@ def badge_shelf(badges: Sequence[object] | None = None, compact: bool = False) -
                 f'<img src="{record["image_uri"]}" alt="{html.escape(record["label"])}">'
                 if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
             )
+            details = " · ".join(
+                item for item in (
+                    str(record.get("level") or "").strip(),
+                    _format_badge_date(record.get("assigned_date")),
+                ) if item and item != "NESSUNO"
+            )
+            detail_html = f'<small>{html.escape(details)}</small>' if details else ""
             cards.append(
                 f'<div class="dapss-badge-medallion" title="{html.escape(record["description"])}">'
-                f'{image}<span>{html.escape(record["label"])}</span></div>'
+                f'{image}<span>{html.escape(record["label"])}</span>{detail_html}</div>'
             )
         content = "".join(cards)
         note = f"{len(records)} badge attivi"
@@ -377,9 +409,11 @@ def professional_card(
                 f'<img src="{record["image_uri"]}" alt="{html.escape(record["label"])}">'
                 if record.get("image_uri") else '<span class="dapss-badge-fallback">◆</span>'
             )
+            level = str(record.get("level") or "").strip()
+            compact_label = record["label"] if not level or level == "NESSUNO" else f'{record["label"]} · {level}'
             badge_items.append(
                 f'<span class="dapss-roster-badge" title="{html.escape(record["description"])}">'
-                f'{image}<span>{html.escape(record["label"])}</span></span>'
+                f'{image}<span>{html.escape(compact_label)}</span></span>'
             )
         badge_html = '<div class="dapss-roster-badges">' + "".join(badge_items) + "</div>"
 
