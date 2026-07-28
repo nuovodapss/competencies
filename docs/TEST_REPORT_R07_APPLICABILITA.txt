@@ -1,0 +1,39 @@
+TEST SNAPSHOT R06 — APPLICABILITÀ COMPETENZE SPECIFICHE
+Data verifica: 2026-07-28
+
+Esito: SUPERATO
+
+Correzione:
+- 35 file operativi aggiornati
+- 36 strutture coinvolte
+- 10.472 celle NA convertite in vuoto nelle dimensioni attivate
+- 0 NA residui nelle dimensioni attivate
+
+Regola:
+- la mappa Struttura–Dimensione è autoritativa;
+- dimensione attiva = competenze applicabili;
+- vuoto = applicabile ma non valutata;
+- NA = utilizzabile soltanto in dimensioni non attivate.
+
+Controlli snapshot:
+- schema DAPSS_SNAPSHOT_V3
+- stato VALIDATED
+- professionisti 941
+- strutture 90
+- competenze catalogo 240
+- certificazioni attive 8
+- mappature Badge–Competenza 69
+- competenze certificate assegnate 91
+- violazioni applicabilità struttura: 0
+
+Casi verificati:
+- Terapia Intensiva POC: 22 competenze specifiche strutturali applicabili per professionista
+- Terapia Intensiva POOP: 22 competenze specifiche strutturali applicabili per professionista
+- Cardiologia: 19 competenze specifiche strutturali applicabili per professionista
+- Gestione Sale Operatorie: 37 competenze specifiche strutturali applicabili per professionista
+- SPDC: 22 competenze specifiche strutturali applicabili per professionista
+
+Nota:
+Le famiglie specifiche compaiono nella pagina personale anche quando non sono ancora
+valutate; in tal caso i livelli sono visualizzati come non rilevati e il punteggio
+della dimensione resta vuoto.
