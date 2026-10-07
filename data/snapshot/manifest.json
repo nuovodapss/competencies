@@ -1,7 +1,7 @@
 {
   "schema_version": "DAPSS_SNAPSHOT_V3",
-  "snapshot_id": "SNAP-DAPSS-2026-07-23-R06",
-  "created_at": "2026-07-28T10:54:55.133368+00:00",
+  "snapshot_id": "SNAP-DAPSS-2026-09-01-R01",
+  "created_at": "2026-10-07T07:17:14.375779+00:00",
   "status": "VALIDATED",
   "source": {
     "operational_dir": "10_DATI_OPERATIVI",
@@ -26,9 +26,9 @@
   "professions": {
     "INF": {
       "label": "Infermieri",
-      "professionals": 941,
+      "professionals": 970,
       "catalog_competencies": 240,
-      "structures": 90,
+      "structures": 99,
       "metrics": {
         "dimension_score_scale": "N=0; PAV=25; C=50; A=75; E=100",
         "total_score_status": "LEGACY_COMPATIBILITY_NOT_FOR_UI",
@@ -38,7 +38,7 @@
         "strategy": "stable_reference",
         "model_version": "CL-INF-REF-2026-V1",
         "k": 5,
-        "eligible_profiles": 537,
+        "eligible_profiles": 525,
         "minimum_transversal_completeness": 0.8,
         "imputation": false,
         "names_status": "PENDING"

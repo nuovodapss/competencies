@@ -1,3 +1,12 @@
+# Data refresh — 2026-09-01
+
+- Snapshot locale aggiornato a `SNAP-DAPSS-2026-09-01-R01`.
+- Popolazione INF riallineata all’anagrafica del 01/09/2026: 970 professionisti, 99 strutture.
+- Rimossi 21 professionisti non più presenti nel perimetro INF e aggiunte 50 matricole.
+- Applicati 33 cambi struttura; Emodinamica ripristinata come struttura interna al file Cardiologia.
+- Cluster mantenuti esclusivamente come `C1–C5`, senza nomi descrittivi.
+- Nessuna modifica al codice applicativo v1.6.1.
+
 # Changelog
 
 ## 1.6.1

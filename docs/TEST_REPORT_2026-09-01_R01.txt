@@ -1,0 +1,21 @@
+APPLICATIVO COMPETENZE DAPSS v1.6.1 — DATA REFRESH 01/09/2026
+
+Snapshot: SNAP-DAPSS-2026-09-01-R01
+Schema: DAPSS_SNAPSHOT_V3
+Stato: VALIDATED
+Professionisti INF: 970
+Strutture popolate: 99
+Competenze catalogo: 240
+Cluster: 5, identificazione C1-C5 senza nomi
+Certificazioni attive: 8
+Mappature Badge-Competenza: 69
+Competenze certificate assegnate: 91
+Asset badge: 19
+Asset istituzionali: 1
+
+Controlli roster:
+- 21 matricole del precedente snapshot non presenti nel nuovo perimetro INF: rimosse.
+- 50 matricole aggiunte allo snapshot; 3 assunte dopo il 01/07/2026 e 47 recuperi anagrafici.
+- 33 cambi struttura applicati in base al CDC corrente.
+- Nessuna matricola duplicata.
+- Tutti gli 8 titolari di badge risultano presenti.
