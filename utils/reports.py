@@ -617,6 +617,43 @@ def certifications_zip(snapshot: SnapshotData, badge_keys: Sequence[str]) -> byt
             )
     return buffer.getvalue()
 
+
+def _clinical_profile_badge_table(snapshot: SnapshotData, person_key: str, styles: dict) -> Table | None:
+    row = snapshot.clinical_profile_badge_row(person_key)
+    if row.empty or str(row.get("status") or "") != "ATTIVO" or not str(row.get("badge_id") or ""):
+        return None
+    filename = str(row.get("image_file") or "")
+    payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+    image_cell = ""
+    if payload:
+        image_cell = Image(io.BytesIO(payload), width=22 * mm, height=22 * mm)
+    coverage = (
+        f"{_fmt(row.get('evaluated_specific_count'), 0)}/"
+        f"{_fmt(row.get('specific_competency_count'), 0)} specifiche valutate"
+    )
+    data = [[
+        image_cell,
+        Paragraph(
+            f"<b>{row.get('badge_name', '')}</b><br/>"
+            f"{row.get('structure', '')}<br/>"
+            f"{coverage}<br/>"
+            f"Attribuito: {row.get('assigned_date', '—')}",
+            styles["small"],
+        ),
+    ]]
+    table = Table(data, colWidths=[28 * mm, 154 * mm], hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#BFD9CC")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F7FBF9")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    return table
+
+
 def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
     styles = _styles()
     person = _person_row(snapshot, person_key)
@@ -656,13 +693,19 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
             _cluster_stars(person.get("cluster_probability")),
             _fmt(person.get("cluster_probability"), 0, "%"),
         ),
-        ("Badge", _fmt(_badge_count(person)), ", ".join(_badge_labels(person)) or "nessuna credential attiva"),
+        ("Certificazioni", _fmt(_badge_count(person)), ", ".join(_badge_labels(person)) or "nessuna certificazione attiva"),
     ], styles, 182 * mm))
     story.append(Spacer(1, 5 * mm))
     story.append(Paragraph(
         "Le stelle indicano la coerenza con il profilo del cluster e non una valutazione di performance.",
         styles["subtitle"],
     ))
+
+    profile_badge_table = _clinical_profile_badge_table(snapshot, person_key, styles)
+    if profile_badge_table is not None:
+        story.append(Paragraph("Badge di Profilo Clinico", styles["h1"]))
+        story.append(profile_badge_table)
+        story.append(Spacer(1, 4 * mm))
 
     badge_table = _badge_table(person, styles)
     if badge_table is not None:

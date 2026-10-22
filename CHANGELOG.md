@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0 — Badge di Profilo Clinico
+- Lettura delle tabelle `clinical_profile_badge_catalog`, `clinical_profile_badges` e `clinical_profile_badge_history`.
+- Caricamento delle immagini da `clinical_profile_badge_assets/`.
+- Card dedicata al Badge di Profilo Clinico nella scheda professionista.
+- Certificazioni/micro-credenziali mantenute separate.
+- Storico dei profili clinici pregressi (`PREGRESSO_VALIDO` / `STORICO`).
+- PDF professionista aggiornato con il Badge di Profilo Clinico corrente.
+- Compatibilità con snapshot precedenti senza le nuove tabelle.
+- Upload manuale dello snapshot invariato.
+
+# Changelog
+
 ## 1.6.2.2 — Snapshot manuale + portfolio
 - Lo snapshot non viene più letto dal repository o da un percorso locale di default.
 - All’avvio è richiesto il caricamento manuale del pacchetto ZIP ufficiale.

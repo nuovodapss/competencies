@@ -429,6 +429,115 @@ def certification_card(record: Mapping | pd.Series) -> None:
     )
 
 
+
+def clinical_profile_badge_card(
+    record: Mapping | pd.Series | None,
+    *,
+    empty_note: str = "Nessun badge di profilo attribuito",
+) -> None:
+    if record is None or len(record) == 0:
+        _render_html(
+            f"""
+            <div class="dapss-clinical-profile-card is-empty">
+              <div class="dapss-kpi-label">PROFILO CLINICO</div>
+              <div class="dapss-clinical-profile-empty">{html.escape(empty_note)}</div>
+              <div class="dapss-kpi-note">Calcolo automatico sulle competenze specifiche valutate</div>
+            </div>
+            """
+        )
+        return
+
+    badge_name = str(record.get("badge_name") or record.get("clinical_profile_badge_name") or "").strip()
+    badge_level = str(record.get("badge_level_code") or record.get("clinical_profile_badge_level") or "").strip().upper()
+    status = str(record.get("status") or record.get("clinical_profile_badge_status") or "").strip().upper()
+    structure = str(record.get("structure") or record.get("clinical_profile_badge_structure") or "").strip()
+    assigned = str(record.get("assigned_date") or record.get("clinical_profile_badge_assigned_date") or "").strip()
+    image_uri = str(record.get("image_uri") or record.get("clinical_profile_badge_image_uri") or "").strip()
+
+    evaluated = record.get("evaluated_specific_count")
+    if evaluated in (None, ""):
+        evaluated = record.get("clinical_profile_badge_evaluated_count")
+    total = record.get("specific_competency_count")
+    if total in (None, ""):
+        total = record.get("clinical_profile_badge_specific_count")
+    evaluated_pct = record.get("evaluated_specific_pct")
+    if evaluated_pct in (None, ""):
+        evaluated_pct = record.get("clinical_profile_badge_evaluated_pct")
+
+    if not badge_name or status == "NESSUN_BADGE":
+        _render_html(
+            f"""
+            <div class="dapss-clinical-profile-card is-empty">
+              <div class="dapss-kpi-label">PROFILO CLINICO</div>
+              <div class="dapss-clinical-profile-empty">Nessun badge attribuito</div>
+              <div class="dapss-kpi-note">{html.escape(structure or 'Profilo corrente')}</div>
+            </div>
+            """
+        )
+        return
+
+    image = (
+        f'<img src="{image_uri}" alt="{html.escape(badge_name)}">'
+        if image_uri else '<span class="dapss-badge-fallback">◆</span>'
+    )
+    coverage = ""
+    if evaluated not in (None, "") and total not in (None, ""):
+        coverage = f"{fmt_score(evaluated, 0)}/{fmt_score(total, 0)} specifiche valutate"
+        if evaluated_pct not in (None, ""):
+            coverage += f" · {fmt_percent(evaluated_pct, 0)}"
+
+    _render_html(
+        f"""
+        <div class="dapss-clinical-profile-card level-{html.escape(badge_level or 'NA')}">
+          <div class="dapss-kpi-label">BADGE DI PROFILO CLINICO</div>
+          <div class="dapss-clinical-profile-main">
+            <div class="dapss-clinical-profile-image">{image}</div>
+            <div class="dapss-clinical-profile-body">
+              <div class="dapss-clinical-profile-name">{html.escape(badge_name)}</div>
+              <div class="dapss-clinical-profile-status">Profilo corrente</div>
+              <div class="dapss-clinical-profile-meta">{html.escape(structure)}</div>
+              <div class="dapss-clinical-profile-meta">{html.escape(coverage)}</div>
+              <div class="dapss-clinical-profile-meta">Attribuito: {html.escape(assigned or '—')}</div>
+            </div>
+          </div>
+        </div>
+        """
+    )
+
+
+def clinical_profile_history_card(record: Mapping | pd.Series) -> None:
+    badge_name = str(record.get("badge_name") or "Profilo clinico")
+    status = str(record.get("status") or "").strip().upper()
+    structure = str(record.get("structure") or "")
+    assigned = str(record.get("assigned_date") or "")
+    exit_date = str(record.get("exit_date") or "")
+    valid_until = str(record.get("valid_until") or "")
+    image_uri = str(record.get("image_uri") or "")
+    image = (
+        f'<img src="{image_uri}" alt="{html.escape(badge_name)}">'
+        if image_uri else '<span class="dapss-badge-fallback">◆</span>'
+    )
+    status_label = "Pregresso valido" if status == "PREGRESSO_VALIDO" else "Storico"
+    validity = (
+        f"Valido fino al {valid_until}"
+        if status == "PREGRESSO_VALIDO" and valid_until
+        else "Valore storico"
+    )
+    _render_html(
+        f"""
+        <div class="dapss-clinical-history-card">
+          <div class="dapss-clinical-history-image">{image}</div>
+          <div>
+            <div class="dapss-clinical-history-title">{html.escape(badge_name)} · {html.escape(status_label)}</div>
+            <div class="dapss-clinical-history-meta">{html.escape(structure)}</div>
+            <div class="dapss-clinical-history-meta">Attribuito {html.escape(assigned or '—')} · uscita {html.escape(exit_date or '—')}</div>
+            <div class="dapss-clinical-history-validity">{html.escape(validity)}</div>
+          </div>
+        </div>
+        """
+    )
+
+
 def dimension_score_grid(summary: pd.DataFrame, columns: int = 4) -> None:
     """Card mediana /100 per ciascuna famiglia/dimensione di competenza."""
     if summary.empty:

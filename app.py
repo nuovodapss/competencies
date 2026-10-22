@@ -33,6 +33,8 @@ from utils.ui import (
     badge_shelf,
     certification_card,
     certified_level_text,
+    clinical_profile_badge_card,
+    clinical_profile_history_card,
     cluster_role_card,
     department_card,
     dimension_score_grid,
@@ -420,6 +422,42 @@ def _department_dimension_counts(
     }
 
 
+
+def _clinical_profile_badge_for_person(snapshot: SnapshotData, person_key: str) -> pd.Series:
+    row = snapshot.clinical_profile_badge_row(person_key)
+    if row.empty:
+        return row
+    row = row.copy()
+    filename = str(row.get("image_file") or "")
+    payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+    if payload:
+        suffix = Path(filename).suffix.casefold()
+        mime = "image/png" if suffix == ".png" else "image/jpeg"
+        row["image_uri"] = f"data:{mime};base64," + base64.b64encode(payload).decode("ascii")
+    else:
+        row["image_uri"] = ""
+    return row
+
+
+def _clinical_profile_history_for_person(snapshot: SnapshotData, person_key: str) -> pd.DataFrame:
+    history = snapshot.clinical_profile_history_rows(person_key)
+    if history.empty:
+        return history
+    history = history.copy()
+    uris = []
+    for _, row in history.iterrows():
+        filename = str(row.get("image_file") or "")
+        payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+        if payload:
+            suffix = Path(filename).suffix.casefold()
+            mime = "image/png" if suffix == ".png" else "image/jpeg"
+            uris.append(f"data:{mime};base64," + base64.b64encode(payload).decode("ascii"))
+        else:
+            uris.append("")
+    history["image_uri"] = uris
+    return history
+
+
 def render_overview(snapshot: SnapshotData, profession_code: str, profession_label: str, area: str) -> None:
     people = snapshot.professionals[snapshot.professionals["profession_code"].eq(profession_code)].copy()
     departments = snapshot.department_stats[snapshot.department_stats["profession_code"].eq(profession_code)].copy()
@@ -651,6 +689,8 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
     trans_dims = [dimension for dimension in transversal_catalog_dims if dimension in active_dims]
     specific_dims = [dimension for dimension in active_dims if dimension not in trans_dims]
     badges = extract_badge_records(person)
+    clinical_profile_badge = _clinical_profile_badge_for_person(snapshot, person_key)
+    clinical_profile_history = _clinical_profile_history_for_person(snapshot, person_key)
 
     title_col, export_col = st.columns([5, 1])
     with title_col:
@@ -666,11 +706,13 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
             width="stretch",
         )
 
-    identity_col, cluster_col, badge_col = st.columns([1.35, .85, 1.2])
+    identity_col, cluster_col, profile_badge_col, badge_col = st.columns([1.20, .72, 1.10, 1.05])
     with identity_col:
         profile_identity_card(person)
     with cluster_col:
         cluster_role_card(person.get("cluster_id"), person.get("cluster_probability"))
+    with profile_badge_col:
+        clinical_profile_badge_card(clinical_profile_badge)
     with badge_col:
         badge_shelf(badges)
 
@@ -685,6 +727,13 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
         kpi_card("Dimensioni attive", fmt_score(len(active_dims), 0), f"{len(trans_dims)} trasversali")
     with m3:
         kpi_card("Matricola", str(person.get("person_id") or "—"), str(person.get("profession_label") or ""))
+
+    if not clinical_profile_history.empty:
+        st.markdown("### Profili clinici pregressi")
+        history_columns = st.columns(2)
+        for index, (_, record) in enumerate(clinical_profile_history.iterrows()):
+            with history_columns[index % 2]:
+                clinical_profile_history_card(record)
 
     if badges:
         st.markdown("### Certificazioni")

@@ -33,6 +33,9 @@ OPTIONAL_TABLES = {
     "badge_competency_map",
     "certified_competencies",
     "competency_portfolio_values",
+    "clinical_profile_badge_catalog",
+    "clinical_profile_badges",
+    "clinical_profile_badge_history",
 }
 
 
@@ -57,7 +60,11 @@ class SnapshotData:
     badge_competency_map: pd.DataFrame = field(default_factory=pd.DataFrame)
     certified_competencies: pd.DataFrame = field(default_factory=pd.DataFrame)
     competency_portfolio_values: pd.DataFrame = field(default_factory=pd.DataFrame)
+    clinical_profile_badge_catalog: pd.DataFrame = field(default_factory=pd.DataFrame)
+    clinical_profile_badges: pd.DataFrame = field(default_factory=pd.DataFrame)
+    clinical_profile_badge_history: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_assets: dict[str, bytes] = field(default_factory=dict)
+    clinical_profile_badge_assets: dict[str, bytes] = field(default_factory=dict)
     brand_assets: dict[str, bytes] = field(default_factory=dict)
 
     @property
@@ -96,6 +103,25 @@ class SnapshotData:
         )
         matches = source[source["person_key"].eq(person_key)]
         return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
+
+
+    def clinical_profile_badge_row(self, person_key: str) -> pd.Series:
+        if self.clinical_profile_badges.empty:
+            return pd.Series(dtype=object)
+        matches = self.clinical_profile_badges[
+            self.clinical_profile_badges["person_key"].eq(str(person_key))
+        ]
+        return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
+
+    def clinical_profile_history_rows(self, person_key: str) -> pd.DataFrame:
+        if self.clinical_profile_badge_history.empty:
+            return pd.DataFrame()
+        rows = self.clinical_profile_badge_history[
+            self.clinical_profile_badge_history["person_key"].eq(str(person_key))
+        ].copy()
+        if "exit_date" in rows.columns:
+            rows = rows.sort_values("exit_date", ascending=False, kind="stable")
+        return rows
 
 
 def _hash_bytes(data: bytes) -> str:
@@ -149,6 +175,10 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             "certified_competency_count",
             "portfolio_competency_count",
             "historical_nonapplicable_count",
+            "clinical_profile_badge_level_value",
+            "clinical_profile_specific_count",
+            "clinical_profile_evaluated_count",
+            "clinical_profile_evaluated_pct",
         ],
         "similarity": ["rank", "similarity", "shared_dimensions"],
         "cluster_assignments": ["cluster_probability", "embedding_x", "embedding_y"],
@@ -158,8 +188,26 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             "certified_competency_count",
             "portfolio_competency_count",
             "historical_nonapplicable_count",
+            "clinical_profile_badge_level_value",
+            "clinical_profile_specific_count",
+            "clinical_profile_evaluated_count",
+            "clinical_profile_evaluated_pct",
         ],
         "certified_competencies": ["certified_level_number"],
+        "clinical_profile_badges": [
+            "specific_competency_count",
+            "evaluated_specific_count",
+            "evaluated_specific_pct",
+            "badge_level_value",
+            "qualified_count",
+            "qualified_pct",
+        ],
+        "clinical_profile_badge_catalog": [
+            "order",
+            "quota_min",
+            "level_value",
+        ],
+        "clinical_profile_badge_history": ["badge_level_value"],
         "department_stats": [
             "n_total",
             "n_valid",
@@ -275,6 +323,58 @@ def _enrich_professionals_with_badges(snapshot: SnapshotData) -> SnapshotData:
     return snapshot
 
 
+
+def _enrich_professionals_with_clinical_profile_badges(snapshot: SnapshotData) -> SnapshotData:
+    professionals = snapshot.professionals
+    defaults = {
+        "clinical_profile_badge_id": "",
+        "clinical_profile_badge_name": "",
+        "clinical_profile_badge_level": "",
+        "clinical_profile_badge_image": "",
+        "clinical_profile_badge_image_uri": "",
+        "clinical_profile_badge_status": "",
+        "clinical_profile_badge_assigned_date": "",
+        "clinical_profile_badge_structure": "",
+        "clinical_profile_badge_specific_count": "",
+        "clinical_profile_badge_evaluated_count": "",
+        "clinical_profile_badge_evaluated_pct": "",
+        "clinical_profile_badge_qualified_pct": "",
+    }
+    for column, default in defaults.items():
+        if column not in professionals.columns:
+            professionals[column] = default
+
+    if snapshot.clinical_profile_badges.empty:
+        return snapshot
+
+    for _, row in snapshot.clinical_profile_badges.iterrows():
+        person_key = str(row.get("person_key", "")).strip()
+        if not person_key:
+            continue
+        mask = professionals["person_key"].eq(person_key)
+        if not mask.any():
+            continue
+        filename = str(row.get("image_file", "")).strip()
+        asset = snapshot.clinical_profile_badge_assets.get(filename, b"")
+        values = {
+            "clinical_profile_badge_id": str(row.get("badge_id", "")).strip(),
+            "clinical_profile_badge_name": str(row.get("badge_name", "")).strip(),
+            "clinical_profile_badge_level": str(row.get("badge_level_code", "")).strip(),
+            "clinical_profile_badge_image": filename,
+            "clinical_profile_badge_image_uri": _asset_uri(asset, filename),
+            "clinical_profile_badge_status": str(row.get("status", "")).strip(),
+            "clinical_profile_badge_assigned_date": str(row.get("assigned_date", "")).strip(),
+            "clinical_profile_badge_structure": str(row.get("structure", "")).strip(),
+            "clinical_profile_badge_specific_count": row.get("specific_competency_count", ""),
+            "clinical_profile_badge_evaluated_count": row.get("evaluated_specific_count", ""),
+            "clinical_profile_badge_evaluated_pct": row.get("evaluated_specific_pct", ""),
+            "clinical_profile_badge_qualified_pct": row.get("qualified_pct", ""),
+        }
+        for column, value in values.items():
+            professionals.loc[mask, column] = value
+    return snapshot
+
+
 def _validate_snapshot(snapshot: SnapshotData) -> None:
     schema_version = str(snapshot.manifest.get("schema_version", ""))
     if schema_version not in SUPPORTED_SCHEMAS:
@@ -329,6 +429,7 @@ def _build_snapshot(
     source_label: str,
     source_hash: str,
     badge_assets: dict[str, bytes],
+    clinical_profile_badge_assets: dict[str, bytes],
     brand_assets: dict[str, bytes],
 ) -> SnapshotData:
     optional = _empty_optional_frames()
@@ -338,12 +439,14 @@ def _build_snapshot(
         source_label=source_label,
         source_hash=source_hash,
         badge_assets=badge_assets,
+        clinical_profile_badge_assets=clinical_profile_badge_assets,
         brand_assets=brand_assets,
         **{name: frames[name] for name in REQUIRED_TABLES},
         **optional,
     )
     snapshot = _coerce_snapshot_types(snapshot)
     snapshot = _enrich_professionals_with_badges(snapshot)
+    snapshot = _enrich_professionals_with_clinical_profile_badges(snapshot)
     _validate_snapshot(snapshot)
     return snapshot
 
@@ -383,6 +486,15 @@ def load_snapshot_directory(path: str | Path) -> SnapshotData:
                 badge_assets[image_path.name] = payload
                 digest.update(payload)
 
+    clinical_profile_badge_assets: dict[str, bytes] = {}
+    clinical_profile_dir = root / "clinical_profile_badge_assets"
+    if clinical_profile_dir.exists():
+        for image_path in clinical_profile_dir.iterdir():
+            if image_path.is_file():
+                payload = image_path.read_bytes()
+                clinical_profile_badge_assets[image_path.name] = payload
+                digest.update(payload)
+
     brand_assets: dict[str, bytes] = {}
     brand_dir = root / "brand_assets"
     if brand_dir.exists():
@@ -398,6 +510,7 @@ def load_snapshot_directory(path: str | Path) -> SnapshotData:
         source_label=str(root),
         source_hash=digest.hexdigest(),
         badge_assets=badge_assets,
+        clinical_profile_badge_assets=clinical_profile_badge_assets,
         brand_assets=brand_assets,
     )
 
@@ -437,10 +550,13 @@ def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato"
             frames[table_name] = _read_csv_bytes(archive.read(candidate))
 
         badge_assets: dict[str, bytes] = {}
+        clinical_profile_badge_assets: dict[str, bytes] = {}
         brand_assets: dict[str, bytes] = {}
         for name in names:
             if "/badge_assets/" in f"/{name}" and not name.endswith("/"):
                 badge_assets[Path(name).name] = archive.read(name)
+            if "/clinical_profile_badge_assets/" in f"/{name}" and not name.endswith("/"):
+                clinical_profile_badge_assets[Path(name).name] = archive.read(name)
             if "/brand_assets/" in f"/{name}" and not name.endswith("/"):
                 brand_assets[Path(name).name] = archive.read(name)
 
@@ -450,6 +566,7 @@ def load_snapshot_zip_bytes(data: bytes, source_label: str = "Snapshot caricato"
         source_label=source_label,
         source_hash=_hash_bytes(data),
         badge_assets=badge_assets,
+        clinical_profile_badge_assets=clinical_profile_badge_assets,
         brand_assets=brand_assets,
     )
 
