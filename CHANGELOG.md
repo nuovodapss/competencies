@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.2.2 — Snapshot manuale + portfolio
+- Lo snapshot non viene più letto dal repository o da un percorso locale di default.
+- All’avvio è richiesto il caricamento manuale del pacchetto ZIP ufficiale.
+- Il caricamento vale per la sessione corrente e può essere sostituito dal menu Snapshot.
+- Supporto a `competency_portfolio_values.csv.gz` con fallback ai vecchi snapshot.
+- Livelli personali e applicabilità corrente restano separati.
+
+# Changelog
+
 ## 1.6.2 — Portfolio competenze
 - Supporto opzionale a `competency_portfolio_values.csv.gz`.
 - La scheda professionista visualizza i livelli del portfolio personale.

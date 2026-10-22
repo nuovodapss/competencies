@@ -91,31 +91,59 @@ def _apply_requested_state() -> None:
 
 
 def _load_snapshot() -> SnapshotData:
+    """Load only the snapshot explicitly uploaded in the current session.
+
+    The Streamlit/GitHub application contains code only. The official dataset is
+    deliberately supplied at runtime as a ZIP by the Direction.
+    """
     uploaded_bytes = st.session_state.get("snapshot_bytes")
     uploaded_name = st.session_state.get("snapshot_name", "snapshot.zip")
-    if uploaded_bytes:
-        return _load_uploaded_snapshot(uploaded_bytes, uploaded_name)
-    default_path = resolve_default_snapshot_path(APP_ROOT)
-    return _load_local_snapshot(str(default_path))
+    if not uploaded_bytes:
+        raise FileNotFoundError("Nessuno snapshot caricato nella sessione corrente.")
+    return _load_uploaded_snapshot(uploaded_bytes, uploaded_name)
+
+
+def _store_uploaded_snapshot(uploaded) -> None:
+    if uploaded is None:
+        return
+    payload = uploaded.getvalue()
+    if payload and payload != st.session_state.get("snapshot_bytes"):
+        st.session_state["snapshot_bytes"] = payload
+        st.session_state["snapshot_name"] = uploaded.name
+        st.cache_data.clear()
+        st.rerun()
+
+
+def _snapshot_gate() -> None:
+    st.markdown("## Competenze DAPSS")
+    st.caption(
+        "Carica lo snapshot ufficiale della Direzione. Il file viene utilizzato "
+        "solo nella sessione corrente e non viene salvato nel repository GitHub."
+    )
+    uploaded = st.file_uploader(
+        "Carica snapshot DAPSS (.zip)",
+        type=["zip"],
+        key="initial_snapshot_uploader",
+        help="Selezionare il pacchetto SNAP-DAPSS-YYYY-MM-DD-RNN.zip.",
+    )
+    _store_uploaded_snapshot(uploaded)
+    st.info("Nessuno snapshot è attualmente caricato.")
+    st.stop()
 
 
 def _snapshot_controls() -> None:
     with st.popover("Snapshot", icon="📦", width="content"):
-        st.caption("Il dataset rimane un elemento tecnico e non una sezione dell’app.")
+        current = st.session_state.get("snapshot_name", "")
+        if current:
+            st.caption(f"Caricato nella sessione: {current}")
         uploaded = st.file_uploader(
-            "Sostituisci snapshot ufficiale",
+            "Carica / sostituisci snapshot",
             type=["zip"],
             key="snapshot_uploader",
-            help="Caricare il pacchetto generato dal merge della Direzione.",
+            help="Caricare il pacchetto ZIP ufficiale della Direzione.",
         )
-        if uploaded is not None:
-            payload = uploaded.getvalue()
-            if payload and payload != st.session_state.get("snapshot_bytes"):
-                st.session_state["snapshot_bytes"] = payload
-                st.session_state["snapshot_name"] = uploaded.name
-                st.cache_data.clear()
-                st.rerun()
-        if st.session_state.get("snapshot_bytes") and st.button("Ripristina snapshot locale"):
+        _store_uploaded_snapshot(uploaded)
+        if st.session_state.get("snapshot_bytes") and st.button("Rimuovi snapshot dalla sessione"):
             st.session_state.pop("snapshot_bytes", None)
             st.session_state.pop("snapshot_name", None)
             st.cache_data.clear()
@@ -1046,10 +1074,14 @@ def render_clusters(snapshot: SnapshotData, profession_code: str) -> None:
 
 _apply_requested_state()
 
+if not st.session_state.get("snapshot_bytes"):
+    _snapshot_gate()
+
 try:
     snapshot = _load_snapshot()
 except Exception as exc:
-    st.error(f"Impossibile caricare lo snapshot: {exc}")
+    st.error(f"Snapshot non valido o non leggibile: {exc}")
+    st.caption("Rimuovi il file dalla sessione e carica nuovamente uno snapshot ZIP valido.")
     _snapshot_controls()
     st.stop()
 
