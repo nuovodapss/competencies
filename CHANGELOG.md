@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0.1 — Snapshot cache compatibility hotfix
+- Invalidazione esplicita della cache dello snapshot caricato dopo l'estensione del modello `SnapshotData`.
+- Evita il riuso di oggetti snapshot serializzati da versioni precedenti dell'app.
+- Accesso retrocompatibile alle nuove tabelle/asset dei Badge di Profilo Clinico.
+
+# Changelog
+
 ## 1.7.0 — Badge di Profilo Clinico
 - Lettura delle tabelle `clinical_profile_badge_catalog`, `clinical_profile_badges` e `clinical_profile_badge_history`.
 - Caricamento delle immagini da `clinical_profile_badge_assets/`.

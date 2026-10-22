@@ -623,7 +623,7 @@ def _clinical_profile_badge_table(snapshot: SnapshotData, person_key: str, style
     if row.empty or str(row.get("status") or "") != "ATTIVO" or not str(row.get("badge_id") or ""):
         return None
     filename = str(row.get("image_file") or "")
-    payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+    payload = (getattr(snapshot, "clinical_profile_badge_assets", {}) or {}).get(filename, b"")
     image_cell = ""
     if payload:
         image_cell = Image(io.BytesIO(payload), width=22 * mm, height=22 * mm)

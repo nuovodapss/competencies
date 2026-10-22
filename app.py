@@ -70,8 +70,17 @@ def _load_local_snapshot(path: str) -> SnapshotData:
     return load_snapshot_path(path)
 
 
+SNAPSHOT_LOADER_CACHE_VERSION = "1.7.0-profile-badges-v2"
+
 @st.cache_data(scope="session", show_spinner="Validazione snapshot…")
-def _load_uploaded_snapshot(data: bytes, filename: str) -> SnapshotData:
+def _load_uploaded_snapshot(
+    data: bytes,
+    filename: str,
+    cache_version: str = SNAPSHOT_LOADER_CACHE_VERSION,
+) -> SnapshotData:
+    # cache_version is deliberately part of the cache key so deployments that
+    # extend SnapshotData cannot reuse a serialized object from an older schema.
+    _ = cache_version
     return load_snapshot_zip_bytes(data, source_label=filename)
 
 
@@ -429,7 +438,7 @@ def _clinical_profile_badge_for_person(snapshot: SnapshotData, person_key: str) 
         return row
     row = row.copy()
     filename = str(row.get("image_file") or "")
-    payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+    payload = (getattr(snapshot, "clinical_profile_badge_assets", {}) or {}).get(filename, b"")
     if payload:
         suffix = Path(filename).suffix.casefold()
         mime = "image/png" if suffix == ".png" else "image/jpeg"
@@ -447,7 +456,7 @@ def _clinical_profile_history_for_person(snapshot: SnapshotData, person_key: str
     uris = []
     for _, row in history.iterrows():
         filename = str(row.get("image_file") or "")
-        payload = snapshot.clinical_profile_badge_assets.get(filename, b"")
+        payload = (getattr(snapshot, "clinical_profile_badge_assets", {}) or {}).get(filename, b"")
         if payload:
             suffix = Path(filename).suffix.casefold()
             mime = "image/png" if suffix == ".png" else "image/jpeg"

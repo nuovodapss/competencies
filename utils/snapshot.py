@@ -106,19 +106,17 @@ class SnapshotData:
 
 
     def clinical_profile_badge_row(self, person_key: str) -> pd.Series:
-        if self.clinical_profile_badges.empty:
+        table = getattr(self, "clinical_profile_badges", pd.DataFrame())
+        if table is None or table.empty or "person_key" not in table.columns:
             return pd.Series(dtype=object)
-        matches = self.clinical_profile_badges[
-            self.clinical_profile_badges["person_key"].eq(str(person_key))
-        ]
+        matches = table[table["person_key"].eq(str(person_key))]
         return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
 
     def clinical_profile_history_rows(self, person_key: str) -> pd.DataFrame:
-        if self.clinical_profile_badge_history.empty:
+        table = getattr(self, "clinical_profile_badge_history", pd.DataFrame())
+        if table is None or table.empty or "person_key" not in table.columns:
             return pd.DataFrame()
-        rows = self.clinical_profile_badge_history[
-            self.clinical_profile_badge_history["person_key"].eq(str(person_key))
-        ].copy()
+        rows = table[table["person_key"].eq(str(person_key))].copy()
         if "exit_date" in rows.columns:
             rows = rows.sort_values("exit_date", ascending=False, kind="stable")
         return rows
@@ -344,10 +342,11 @@ def _enrich_professionals_with_clinical_profile_badges(snapshot: SnapshotData) -
         if column not in professionals.columns:
             professionals[column] = default
 
-    if snapshot.clinical_profile_badges.empty:
+    profile_badges = getattr(snapshot, "clinical_profile_badges", pd.DataFrame())
+    if profile_badges is None or profile_badges.empty:
         return snapshot
 
-    for _, row in snapshot.clinical_profile_badges.iterrows():
+    for _, row in profile_badges.iterrows():
         person_key = str(row.get("person_key", "")).strip()
         if not person_key:
             continue
@@ -355,7 +354,8 @@ def _enrich_professionals_with_clinical_profile_badges(snapshot: SnapshotData) -
         if not mask.any():
             continue
         filename = str(row.get("image_file", "")).strip()
-        asset = snapshot.clinical_profile_badge_assets.get(filename, b"")
+        profile_assets = getattr(snapshot, "clinical_profile_badge_assets", {}) or {}
+        asset = profile_assets.get(filename, b"")
         values = {
             "clinical_profile_badge_id": str(row.get("badge_id", "")).strip(),
             "clinical_profile_badge_name": str(row.get("badge_name", "")).strip(),
