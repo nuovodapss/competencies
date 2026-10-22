@@ -612,7 +612,10 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
         st.warning("Il professionista non appartiene alla professione selezionata.")
         return
     catalog = snapshot.catalog[snapshot.catalog["profession_code"].eq(profession_code)].sort_values("catalog_order")
-    levels = snapshot.competency_values[snapshot.competency_values["person_key"].eq(person_key)].iloc[0]
+    # Presentation uses the personal portfolio when available: evaluated levels
+    # follow the professional across structure transfers. Applicability and scores
+    # continue to describe the current structure only.
+    levels = snapshot.competency_level_row(person_key, portfolio=True)
     applicability = snapshot.applicability[snapshot.applicability["person_key"].eq(person_key)].iloc[0]
     dim_scores = snapshot.dimension_scores[snapshot.dimension_scores["person_key"].eq(person_key)].iloc[0]
     active_dims = _personal_active_dimensions(snapshot, profession_code, str(person["structure"]), person_key)
@@ -727,6 +730,37 @@ def render_professional(snapshot: SnapshotData, profession_code: str, person_key
             dim_scores,
             specific_dims,
             title="Competenze specifiche attive",
+        )
+
+    # Portfolio storico: competenze specifiche già valutate che non sono oggi
+    # applicabili nella struttura corrente. Restano patrimonio del professionista
+    # ma non entrano nei punteggi/completeness del setting attuale.
+    evaluated_levels = {"N", "PAV", "C", "A", "E"}
+    inactive_specific_catalog = catalog[
+        catalog["type"].ne("Trasversale")
+        & catalog["code"].map(
+            lambda code: str(levels.get(code, "") or "") in evaluated_levels
+            and not bool(applicability.get(code, False))
+        )
+    ].copy()
+    historical_dims = inactive_specific_catalog["dimension"].drop_duplicates().tolist()
+    if historical_dims:
+        portfolio_visibility = applicability.copy()
+        for code in inactive_specific_catalog["code"].astype(str):
+            portfolio_visibility.loc[code] = True
+        portfolio_scores = pd.Series(dtype=float)
+        fm_attribute_profile(
+            catalog,
+            levels,
+            portfolio_visibility,
+            portfolio_scores,
+            historical_dims,
+            title="Competenze specifiche nel portfolio · fuori dal perimetro attuale",
+            empty_message="Nessuna competenza specifica storica valutata.",
+        )
+        st.caption(
+            "Questi livelli appartengono al professionista ma non sono richiesti "
+            "dalla struttura corrente; non incidono sui punteggi e sulla completezza attuali."
         )
 
     st.markdown("### Professionisti simili")

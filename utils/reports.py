@@ -235,8 +235,8 @@ def _dimension_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
 
 
 def _level_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
-    matches = snapshot.competency_values[snapshot.competency_values["person_key"].eq(person_key)]
-    return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
+    # PDF presentation follows the same person-centric rule as the UI.
+    return snapshot.competency_level_row(person_key, portfolio=True)
 
 
 def _applicability_row(snapshot: SnapshotData, person_key: str) -> pd.Series:
@@ -707,6 +707,41 @@ def professional_pdf(snapshot: SnapshotData, person_key: str) -> bytes:
                 continue
             story.append(KeepTogether([
                 Paragraph(f"{dimension} · {_fmt(dims.get(dimension), 0)}/100", styles["h2"]),
+                table,
+                Spacer(1, 3 * mm),
+            ]))
+
+    evaluated_levels = {"N", "PAV", "C", "A", "E"}
+    inactive_specific = catalog[
+        catalog["type"].ne("Trasversale")
+        & catalog["code"].map(
+            lambda code: str(levels.get(code, "") or "") in evaluated_levels
+            and not bool(applicability.get(code, False))
+        )
+    ].copy()
+    historical_dims = inactive_specific["dimension"].drop_duplicates().tolist()
+    if historical_dims:
+        historical_applicability = applicability.copy()
+        for code in inactive_specific["code"].astype(str):
+            historical_applicability.loc[code] = True
+        story.append(PageBreak())
+        story.append(Paragraph(
+            "Competenze specifiche nel portfolio · fuori dal perimetro attuale",
+            styles["h1"],
+        ))
+        story.append(Paragraph(
+            "Livelli già valutati appartenenti al professionista. Non incidono sui "
+            "punteggi e sulla completezza della struttura corrente.",
+            styles["subtitle"],
+        ))
+        for dimension in historical_dims:
+            table = _dimension_competency_table(
+                catalog, dimension, levels, historical_applicability, styles
+            )
+            if table is None:
+                continue
+            story.append(KeepTogether([
+                Paragraph(dimension, styles["h2"]),
                 table,
                 Spacer(1, 3 * mm),
             ]))

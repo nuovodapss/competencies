@@ -32,6 +32,7 @@ OPTIONAL_TABLES = {
     "badge_assignments",
     "badge_competency_map",
     "certified_competencies",
+    "competency_portfolio_values",
 }
 
 
@@ -55,6 +56,7 @@ class SnapshotData:
     badge_assignments: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_competency_map: pd.DataFrame = field(default_factory=pd.DataFrame)
     certified_competencies: pd.DataFrame = field(default_factory=pd.DataFrame)
+    competency_portfolio_values: pd.DataFrame = field(default_factory=pd.DataFrame)
     badge_assets: dict[str, bytes] = field(default_factory=dict)
     brand_assets: dict[str, bytes] = field(default_factory=dict)
 
@@ -78,6 +80,22 @@ class SnapshotData:
             self.professionals["profession_code"].eq(code), "profession_label"
         ]
         return str(matches.iloc[0]) if not matches.empty else code
+
+    def competency_level_row(self, person_key: str, *, portfolio: bool = True) -> pd.Series:
+        """Return the person's competency levels.
+
+        When the snapshot exposes competency_portfolio_values, the portfolio is used
+        for presentation because evaluated levels follow the professional even after
+        a structure transfer. Calculations remain based on competency_values and
+        applicability.
+        """
+        source = (
+            self.competency_portfolio_values
+            if portfolio and not self.competency_portfolio_values.empty
+            else self.competency_values
+        )
+        matches = source[source["person_key"].eq(person_key)]
+        return matches.iloc[0] if not matches.empty else pd.Series(dtype=object)
 
 
 def _hash_bytes(data: bytes) -> str:
@@ -129,6 +147,8 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
             "cluster_probability",
             "badge_count",
             "certified_competency_count",
+            "portfolio_competency_count",
+            "historical_nonapplicable_count",
         ],
         "similarity": ["rank", "similarity", "shared_dimensions"],
         "cluster_assignments": ["cluster_probability", "embedding_x", "embedding_y"],
@@ -136,6 +156,8 @@ def _coerce_snapshot_types(snapshot: SnapshotData) -> SnapshotData:
         "badge_assignments": [
             "certified_level_number",
             "certified_competency_count",
+            "portfolio_competency_count",
+            "historical_nonapplicable_count",
         ],
         "certified_competencies": ["certified_level_number"],
         "department_stats": [
