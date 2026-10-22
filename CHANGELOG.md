@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0.2 — Production repository repair
+- Repository runtime ricostruito come pacchetto coerente.
+- Inclusa l'intera cartella `utils/` (`__init__.py`, `charts.py`, `snapshot.py`, `ui.py`, `reports.py`).
+- Inclusi `requirements.txt`, `.streamlit/` e asset runtime.
+- Nuova invalidazione cache snapshot.
+- Rimossi dal pacchetto production file legacy, tool di sviluppo e snapshot locali.
+
+# Changelog
+
 ## 1.7.0.1 — Snapshot cache compatibility hotfix
 - Invalidazione esplicita della cache dello snapshot caricato dopo l'estensione del modello `SnapshotData`.
 - Evita il riuso di oggetti snapshot serializzati da versioni precedenti dell'app.

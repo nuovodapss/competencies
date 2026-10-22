@@ -70,7 +70,7 @@ def _load_local_snapshot(path: str) -> SnapshotData:
     return load_snapshot_path(path)
 
 
-SNAPSHOT_LOADER_CACHE_VERSION = "1.7.0-profile-badges-v2"
+SNAPSHOT_LOADER_CACHE_VERSION = "1.7.0.2-profile-badges-v3"
 
 @st.cache_data(scope="session", show_spinner="Validazione snapshot…")
 def _load_uploaded_snapshot(
